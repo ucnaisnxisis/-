@@ -103,7 +103,8 @@
         'ro.urdolls.com',
         'www.okazii.ro',
         'www.shopmania.ro',
-        'www.sexshop-berceni.ro'
+        'www.sexshop-berceni.ro',
+
     ];
 
     const MODE_3_HOSTS = [
@@ -115,14 +116,16 @@
         'www.plaiurimioritice.ro',
         'www.academia.edu',
         'www.cel.ro',
-        'adblocktester.pages.dev'
+        'adblocktester.pages.dev',
+
     ];
 
     const MODE_4_HOSTS = [
         'stiripesurse.ro',
         'www.stiripesurse.ro',
         'superadblocktest.com',
-        'getblocktest.com'
+        'getblocktest.com',
+
     ];
 
     const THEME = {

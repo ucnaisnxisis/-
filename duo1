@@ -73,6 +73,20 @@ pornone.com##div.cursor-pointer.text-center:nth-of-type(2)
 pornone.com##div.cursor-pointer.text-center:nth-of-type(3)
 pornone.com##div.cursor-pointer.text-center:nth-of-type(1)
 pornone.com###playme
+discord.com###w-dropdown-list-24 > a.top-new-link.link-footer:nth-of-type(3)
+discord.com###w-dropdown-list-24 > a.top-new-link.link-footer:nth-of-type(2)
+discord.com##.desctop-soc
+topgames.gg##.gmc-root
+topgames.gg##.active.BackToTop_center__l50Lu.BackToTop_buttonContainer__GQast.btn-up
+topgames.gg##.game_vote
+topgames.gg##.css-1sv96h7.MuiGrid-item.MuiGrid-root
+topgames.gg##div.css-16hlm1x.MuiGrid-item.MuiGrid-root:nth-of-type(4)
+topgames.gg##div.css-16hlm1x.MuiGrid-item.MuiGrid-root:nth-of-type(3)
+topgames.gg###button-favorites
+www.funnygames.org##.is-block-ultrawide.is-hidden.has-slot.section
+www.funnygames.org##.is-blocked.is-hidden-touch.game-slot-tall-container.is-skyscraper.slot-container
+www.funnygames.org##.is-blocked.is-billboard.slot-container
+www.funnygames.org###shareButton
 www.startpage.com##a.css-1t3ms60:nth-of-type(1)
 radarweather.live##a.policy-link:nth-of-type(2)
 radarweather.live##.hub-city-mainwww.digifm.ro##p:nth-of-type(4)

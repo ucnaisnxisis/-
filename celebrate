@@ -1,0 +1,349 @@
+// ==UserScript==
+// @name         Search Celebration Modes
+// @namespace    local.search.celebrations
+// @version      2.0.0
+// @description  Moduri tematice animate doar pe motoarele de cautare
+// @include      /^https?:\/\/([^/]*\.)?(google\.[^/]+|bing\.com|duckduckgo\.com|brave\.com|ecosia\.org)(\/|$)/
+// @grant        none
+// @run-at       document-idle
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const KEY = 'searchCelebrationModesV2';
+
+  // Înlocuiește șirurile goale cu URL-uri directe HTTPS către imaginile tale.
+  const ASSETS = {
+    otakuGirls: ["https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fusagif.com%2Fwp-content%2Fuploads%2Fgify%2F40-anime-dance-.gif&f=1&nofb=1&ipt=8e3b651d2e03ef4a6387dc69951a947d30620ce8986759bb82f386812b2372c0&ipo=images", "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fgifdb.com%2Fimages%2Fhigh%2Fhappy-chibi-anime-girl-9t9mn6dl4oxx01gn.gif&f=1&nofb=1&ipt=9787a126d6ba10673a2f6c7a789b143d59770d2e39f190e29962986dcd3d0ac6&ipo=images", "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fbimgs.jlist.com%2Fwp-content%2Fuploads%2F2026%2F02%2Ffun-things-are-fun-how-otaku-culture-went-mainstream.gif&f=1&nofb=1&ipt=18e566cd80f26618acc0ff30b031b2f89834943b0a32732b1f302a5eafb811de&ipo=images", "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fmedia.tenor.com%2F089QBg3iUOwAAAAC%2Fedomae-elf-otaku-elf.gif&f=1&nofb=1&ipt=3571fa96c661cd8c5ec8447b6e4296b1307a518483350eca19f2c57e9de2e8d1&ipo=images"], // 4 GIF-uri anime
+    otakuCake: "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fp7.hiclipart.com%2Fpreview%2F946%2F26%2F453%2Fbirthday-cake-clip-art-gif-cake.jpg&f=1&nofb=1&ipt=dc802243b5d1a85049cbdf6293bcad14aa7cee3ff02db7d1e3eb8023f18c4363&ipo=images",                // GIF cu tort
+    halloweenMonsters: ["https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fimages.wallpaperscraft.com%2Fimage%2Fsingle%2Fmonster_girl_teeth_1052813_1440x900.jpg&f=1&nofb=1&ipt=db5a987badd429fb702b93abd706d066d66ce13a062569c9fb9ed3c600255b10&ipo=images", "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fgifdb.com%2Fimages%2Fhigh%2Fgirl-anime-smiling-crazy-eyes-sv66fpka0hyi6dfs.gif&f=1&nofb=1&ipt=360d99bef84361477a706db4b56bab279b612c9b8a4bfed962c7c2738dbceaea&ipo=images"],  // GIF-uri cu monștri
+    flags: {
+      asexual: "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fmedia.tenor.com%2F1FPYwh4WgQkAAAAj%2Fasexual-ace.gif&f=1&nofb=1&ipt=2cf87534221ef847c0addf875a97cc27bb6dc3b855b7410524251207c1545441&ipo=images",
+      aroace: "https://external-content.duckduckgo.com/iu/?u=http%3A%2F%2Fwww.asexualityarchive.com%2Fwp-content%2Fuploads%2F2022%2F06%2Fprideflag_big_aroace_animated.gif&f=1&nofb=1&ipt=b76df86972c7b06ffd18c4bf10f2d91f94cfdf52a9add8e940f67978895e0770&ipo=images",
+      lesbian: "https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fhampshireflag.co.uk%2Fwp-content%2Fuploads%2F2023%2F03%2FHFC-Lesbian-Pride-Flag.png&f=1&nofb=1&ipt=e1d633abfa881f27dd3be75f5bc83d5b543d20be3fb101022bf3ea74c2102a34&ipo=images",
+      gay: "",
+      bisexual: "",
+      pansexual: "",
+      animesexual: ""
+    }
+  };
+
+  const modeDefaults = {
+    winter:   { snow: true, decor: true, characters: true, effects: true },
+    otaku:    { rain: true, girls: true, cake: true, fireworks: true },
+    halloween:{ pumpkins: true, message: true, monsters: true },
+    love:     { hearts: true, couples: true, message: true },
+    lgbt:     { flags: true, message: true }
+  };
+
+  const labels = {
+    winter: 'Iarnă',
+    otaku: 'Anime / Otaku Day',
+    halloween: 'Halloween',
+    love: 'Love',
+    lgbt: 'Happy LGBT+ Day'
+  };
+
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+  } catch {
+    saved = {};
+  }
+
+  const state = {
+    mode: saved.mode || 'winter',
+    prefs: {}
+  };
+
+  for (const [mode, defaults] of Object.entries(modeDefaults)) {
+    state.prefs[mode] = { ...defaults, ...(saved.prefs?.[mode] || {}) };
+  }
+
+  function persist() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        mode: state.mode,
+        prefs: state.prefs
+      }));
+    } catch {}
+  }
+
+  const style = document.createElement('style');
+  style.textContent = `
+    #celebration-root, #celebration-menu, #celebration-button {
+      box-sizing: border-box;
+      font-family: system-ui, sans-serif;
+    }
+    #celebration-root {
+      position: fixed; inset: 0; z-index: 2147483000;
+      overflow: hidden; pointer-events: none;
+    }
+    #celebration-button {
+      position: fixed; top: 12px; right: 12px; z-index: 2147483002;
+      pointer-events: auto; cursor: pointer; border: 0; border-radius: 12px;
+      padding: 10px 13px; color: white; background: #9b1746;
+      font: 600 14px system-ui,sans-serif; box-shadow: 0 2px 12px #0005;
+    }
+    #celebration-menu {
+      position: fixed; top: 58px; right: 12px; z-index: 2147483002;
+      display: none; width: min(280px, calc(100vw - 24px));
+      max-height: 75vh; overflow: auto; padding: 12px;
+      border-radius: 12px; color: #222; background: white;
+      box-shadow: 0 3px 18px #0004; font: 14px system-ui,sans-serif;
+      pointer-events: auto;
+    }
+    #celebration-menu.open { display: block; }
+    #celebration-menu label { display: flex; gap: 8px; align-items: center; margin: 9px 0; }
+    #celebration-menu select { width: 100%; font: inherit; padding: 5px; }
+    .fx { position: absolute; pointer-events: none; }
+    .snowflake { top: -30px; color: white; text-shadow: 0 0 5px #789;
+      animation: snow-fall linear infinite; }
+    @keyframes snow-fall { to { transform: translate(30px, 110vh) rotate(360deg); } }
+    .ground { bottom: 0; left: 0; width: 100%; height: 34px;
+      background: linear-gradient(#fff9, #fff); border-radius: 50% 50% 0 0 / 35% 35% 0 0; }
+    .tree { bottom: 24px; left: 22px; width: 0; height: 0;
+      border-left: 35px solid transparent; border-right: 35px solid transparent;
+      border-bottom: 90px solid #16743d; filter: drop-shadow(0 2px 2px #3335); }
+    .tree::before { content:""; position:absolute; left:-28px; top:28px;
+      border-left:28px solid transparent; border-right:28px solid transparent;
+      border-bottom:72px solid #208d4c; }
+    .tree::after { content:"★"; position:absolute; left:-8px; top:-25px; color:#ffd44a; font:23px serif; }
+    .snowman { bottom: 25px; left: 105px; width: 42px; height: 42px;
+      border-radius: 50%; background: white; box-shadow: 0 0 0 2px #d6e5ee; }
+    .snowman::before { content:""; position:absolute; width:29px; height:29px;
+      left:6px; top:-24px; border-radius:50%; background:white; box-shadow:0 0 0 2px #d6e5ee; }
+    .headline { top: 42%; left: 50%; transform: translate(-50%,-50%);
+      width: 90%; text-align:center; font-weight:800; text-shadow:0 2px 6px #fff, 0 3px 10px #0005; }
+    .otaku-title { color:#ff39a8; font-size:clamp(30px,7vw,76px); }
+    .halloween-title { color:#ff6a00; font-size:clamp(30px,7vw,70px); }
+    .love-title { color:#ff4f9a; font-size:clamp(30px,7vw,70px); }
+    .lgbt-title { color:#8e44ad; font-size:clamp(28px,6vw,64px); }
+    .character { width: min(21vw,130px); height: min(28vh,180px);
+      object-fit:contain; filter:drop-shadow(0 2px 4px #0005); }
+    .otaku-girl { bottom: 8%; animation: character-bob 2s ease-in-out infinite alternate; }
+    .otaku-girl.g1 { left: 3%; }
+    .otaku-girl.g2 { left: 27%; animation-delay:-.6s; }
+    .otaku-girl.g3 { right: 27%; animation-delay:-1.2s; }
+    .otaku-girl.g4 { right: 3%; animation-delay:-1.8s; }
+    @keyframes character-bob { to { transform: translateY(-24px) rotate(3deg); } }
+    .cake { width:min(28vw,190px); height:min(28vh,190px); object-fit:contain;
+      left:50%; bottom:8%; transform:translateX(-50%); }
+    .circle-rain, .heart-rain { top:-40px; animation: particle-fall linear infinite; }
+    @keyframes particle-fall { to { transform:translateY(110vh) rotate(540deg); } }
+    .pumpkin { bottom:4%; font-size:clamp(65px,15vw,140px); }
+    .pumpkin.left { left:4%; } .pumpkin.right { right:4%; }
+    .monster { width:min(30vw,190px); height:min(35vh,220px); object-fit:contain;
+      animation: monster-enter 3.5s ease-in-out forwards; }
+    @keyframes monster-enter {
+      0% { opacity:0; transform:translate(-30vw,20vh) scale(.3); }
+      20%,75% { opacity:1; transform:translate(0,0) scale(1); }
+      100% { opacity:0; transform:translate(30vw,-15vh) scale(.6); }
+    }
+    .couples { bottom:5%; left:50%; transform:translateX(-50%);
+      font-size:clamp(30px,7vw,68px); white-space:nowrap; }
+    .flag { width:clamp(36px,7vw,76px); height:clamp(24px,5vw,52px);
+      object-fit:cover; animation: flag-drift 7s ease-in-out infinite alternate; }
+    @keyframes flag-drift { to { transform:translateY(30px) rotate(8deg); } }
+    .spark { font-size:25px; animation:spark-pop 1s ease-out infinite; }
+    @keyframes spark-pop { 0%{opacity:0;transform:scale(.2)} 35%{opacity:1;transform:scale(1.7)} 100%{opacity:0;transform:scale(2.4)} }
+    @media (prefers-reduced-motion: reduce) {
+      .fx { animation-duration: 12s !important; }
+    }
+  `;
+  document.documentElement.appendChild(style);
+
+  const root = document.createElement('div');
+  root.id = 'celebration-root';
+  document.documentElement.appendChild(root);
+
+  const button = document.createElement('button');
+  button.id = 'celebration-button';
+  button.textContent = '✨ Temă';
+
+  const menu = document.createElement('div');
+  menu.id = 'celebration-menu';
+
+  document.documentElement.append(button, menu);
+  button.addEventListener('click', () => menu.classList.toggle('open'));
+
+  function add(tag, className, text = '', parent = root) {
+    const el = document.createElement(tag);
+    el.className = `fx ${className}`;
+    if (text) el.textContent = text;
+    parent.appendChild(el);
+    return el;
+  }
+
+  function addImage(url, className, alt = '') {
+    if (!url || !/^https:\/\//i.test(url)) return null;
+    const img = add('img', className);
+    img.src = url;
+    img.alt = alt;
+    img.referrerPolicy = 'no-referrer';
+    return img;
+  }
+
+  let monsterTimer = null;
+
+  function render() {
+    if (monsterTimer) clearInterval(monsterTimer);
+    monsterTimer = null;
+    root.replaceChildren();
+
+    const mode = state.mode;
+    const prefs = state.prefs[mode];
+
+    if (mode === 'winter') {
+      if (prefs.snow) {
+        for (let i = 0; i < 38; i++) {
+          const f = add('span', 'snowflake', '❄');
+          f.style.left = `${Math.random() * 100}%`;
+          f.style.fontSize = `${10 + Math.random() * 16}px`;
+          f.style.animationDuration = `${5 + Math.random() * 9}s`;
+          f.style.animationDelay = `${-Math.random() * 12}s`;
+        }
+      }
+      if (prefs.decor) {
+        add('div', 'ground');
+        add('div', 'tree');
+        add('div', 'snowman');
+      }
+      if (prefs.characters) {
+        addImage(ASSETS.otakuGirls[0], 'character otaku-girl g1');
+        addImage(ASSETS.otakuGirls[1], 'character otaku-girl g2');
+      }
+    }
+
+    if (mode === 'otaku') {
+      if (prefs.rain) {
+        const colors = ['#ff4c9b','#ffcf33','#45c6ff','#8c60ff','#45d483','#ff774c'];
+        for (let i = 0; i < 45; i++) {
+          const c = add('span', 'circle-rain', '●');
+          c.style.left = `${Math.random() * 100}%`;
+          c.style.color = colors[i % colors.length];
+          c.style.fontSize = `${14 + Math.random() * 20}px`;
+          c.style.animationDuration = `${4 + Math.random() * 7}s`;
+          c.style.animationDelay = `${-Math.random() * 10}s`;
+        }
+      }
+      add('div', 'headline otaku-title', 'Happy Otaku Day');
+      if (prefs.girls) {
+        ASSETS.otakuGirls.forEach((url, i) => addImage(url, `character otaku-girl g${i + 1}`));
+      }
+      if (prefs.cake) addImage(ASSETS.otakuCake, 'cake', 'Tort animat');
+      if (prefs.fireworks) {
+        for (let i = 0; i < 8; i++) {
+          const s = add('span', 'spark', '✦ ✧ ✦');
+          s.style.left = `${8 + Math.random() * 84}%`;
+          s.style.top = `${8 + Math.random() * 55}%`;
+          s.style.animationDelay = `${Math.random() * 1.5}s`;
+        }
+      }
+    }
+
+    if (mode === 'halloween') {
+      if (prefs.pumpkins) {
+        add('div', 'pumpkin left', '🎃');
+        add('div', 'pumpkin right', '🎃');
+      }
+      if (prefs.message) add('div', 'headline halloween-title', 'Happy Halloween');
+      if (prefs.monsters) {
+        const showMonster = () => {
+          const url = ASSETS.halloweenMonsters[
+            Math.floor(Math.random() * ASSETS.halloweenMonsters.length)
+          ];
+          const img = addImage(url, 'monster', 'Monstru animat');
+          if (img) {
+            img.style.left = `${10 + Math.random() * 65}%`;
+            img.style.top = `${15 + Math.random() * 50}%`;
+            setTimeout(() => img.remove(), 3600);
+          }
+        };
+        monsterTimer = setInterval(showMonster, 5000 + Math.random() * 15000);
+      }
+    }
+
+    if (mode === 'love') {
+      if (prefs.hearts) {
+        for (let i = 0; i < 32; i++) {
+          const h = add('span', 'heart-rain', '♥');
+          h.style.left = `${Math.random() * 100}%`;
+          h.style.color = ['#ff4f9a','#ff8bbb','#f0326c'][i % 3];
+          h.style.fontSize = `${16 + Math.random() * 22}px`;
+          h.style.animationDuration = `${5 + Math.random() * 8}s`;
+          h.style.animationDelay = `${-Math.random() * 10}s`;
+        }
+      }
+      if (prefs.message) add('div', 'headline love-title', 'Happy Love Day');
+      if (prefs.couples) add('div', 'couples', '👩‍❤️‍👨　👩‍❤️‍👩　👨‍❤️‍👨');
+    }
+
+    if (mode === 'lgbt') {
+      if (prefs.message) add('div', 'headline lgbt-title', 'Happy LGBT+ Day');
+      if (prefs.flags) {
+        const urls = Object.values(ASSETS.flags).filter(url => /^https:\/\//i.test(url));
+        urls.forEach((url, i) => {
+          const flag = addImage(url, 'flag', 'Steag');
+          if (flag) {
+            flag.style.left = `${Math.random() * 90}%`;
+            flag.style.top = `${8 + Math.random() * 70}%`;
+            flag.style.animationDelay = `${i * -.6}s`;
+          }
+        });
+      }
+    }
+
+    updateMenu();
+  }
+
+  function updateMenu() {
+    const mode = state.mode;
+    const prefs = state.prefs[mode];
+    menu.innerHTML = '';
+
+    const selectLabel = document.createElement('label');
+    selectLabel.textContent = 'Mod:';
+    const select = document.createElement('select');
+
+    for (const [value, text] of Object.entries(labels)) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      select.appendChild(option);
+    }
+    select.value = mode;
+    select.addEventListener('change', () => {
+      state.mode = select.value;
+      persist();
+      render();
+    });
+    selectLabel.appendChild(select);
+    menu.appendChild(selectLabel);
+
+    for (const [key, checked] of Object.entries(prefs)) {
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = Boolean(checked);
+      checkbox.addEventListener('change', () => {
+        state.prefs[mode][key] = checkbox.checked;
+        persist();
+        render();
+      });
+      label.append(checkbox, document.createTextNode({
+        snow: 'Zăpadă', decor: 'Brad și om de zăpadă',
+        characters: 'Personaje de iarnă',
+        rain: 'Ploaie de cercuri', girls: 'Cele 4 personaje anime',
+        cake: 'Tort GIF', fireworks: 'Artificii',
+        pumpkins: 'Dovleci', message: 'Mesaj', monsters: 'Monștri surpriză',
+        hearts: 'Ploaie de inimioare', couples: 'Cele 3 cupluri',
+        flags: 'Steaguri LGBT+'
+      }[key] || key));
+      menu.appendChild(label);
+    }
+  }
+
+  render();
+})();

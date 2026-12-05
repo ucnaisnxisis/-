@@ -1,0 +1,145 @@
+// ==UserScript==
+// @name         Miku, ninsoare dublă și ploaie roz
+// @namespace    local.snow.miku
+// @version      1.4.0
+// @description  Ninsoare permanentă și Miku traversează ecranul de la stânga la dreapta
+// @match        *://*/*
+// @grant        none
+// @run-at       document-idle
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  if (document.getElementById('snow-miku-root')) return;
+
+  const GIF_URL =
+    'https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fimg1.picmix.com%2Foutput%2Fstamp%2Fnormal%2F5%2F6%2F6%2F2%2F2662665_02ff2.gif&f=1&nofb=1&ipt=fff23c0cd5a70ca4df3e1c07a599d5182dd4c52feadf1040858edc1579bf4556&ipo=images';
+
+  const TRAVERSE_DURATION = 20_000;
+  const HIDDEN_DURATION = 60_000;
+  const PINK_DURATION = 9_000;
+  const SNOWFLAKE_COUNT = 90;
+
+  const style = document.createElement('style');
+  style.textContent = `
+    #snow-miku-root {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483647;
+      overflow: hidden;
+      pointer-events: none;
+      contain: strict;
+    }
+
+    .snow-miku-flake,
+    .snow-miku-pink {
+      position: absolute;
+      top: -30px;
+      user-select: none;
+      animation: snow-miku-fall linear forwards;
+      will-change: transform, opacity;
+    }
+
+    .snow-miku-flake {
+      color: #fff;
+      text-shadow: 0 0 4px #567;
+    }
+
+    .snow-miku-pink {
+      color: #ff4fa3;
+      text-shadow: 0 0 4px #ffb3d5;
+    }
+
+    .snow-miku-character {
+      position: absolute;
+      top: var(--miku-top, 50%);
+      left: 0;
+      width: min(150px, 32vw);
+      height: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 3px #0006);
+      animation: snow-miku-cross ${TRAVERSE_DURATION}ms linear forwards;
+      will-change: transform;
+    }
+
+    @keyframes snow-miku-fall {
+      to {
+        transform: translate(24px, 110vh) rotate(360deg);
+        opacity: 0.25;
+      }
+    }
+
+    @keyframes snow-miku-cross {
+      from { transform: translateX(-100%); }
+      to   { transform: translateX(100vw); }
+    }
+  `;
+
+  (document.head || document.documentElement).appendChild(style);
+
+  const root = document.createElement('div');
+  root.id = 'snow-miku-root';
+  root.setAttribute('aria-hidden', 'true');
+  document.documentElement.appendChild(root);
+
+  // Ninsoare permanentă, pe tot ecranul.
+  for (let i = 0; i < SNOWFLAKE_COUNT; i++) {
+    const flake = document.createElement('span');
+    flake.className = 'snow-miku-flake';
+    flake.textContent = Math.random() < 0.5 ? '❄' : '❅';
+    flake.style.left = `${Math.random() * 100}%`;
+    flake.style.fontSize = `${10 + Math.random() * 16}px`;
+    flake.style.opacity = `${0.55 + Math.random() * 0.45}`;
+    flake.style.animationDuration = `${6 + Math.random() * 9}s`;
+    flake.style.animationDelay = `${-Math.random() * 15}s`;
+    flake.style.animationIterationCount = 'infinite';
+    root.appendChild(flake);
+  }
+
+  function dropPinkBalls() {
+    const stopAt = Date.now() + PINK_DURATION;
+
+    function addBall() {
+      if (Date.now() >= stopAt) return;
+
+      const ball = document.createElement('span');
+      ball.className = 'snow-miku-pink';
+      ball.textContent = '●';
+      ball.style.left = `${Math.random() * root.clientWidth}px`;
+      ball.style.fontSize = `${12 + Math.random() * 16}px`;
+      ball.style.animationDuration = `${3 + Math.random() * 3}s`;
+
+      root.appendChild(ball);
+      ball.addEventListener('animationend', () => ball.remove(), {
+        once: true
+      });
+
+      window.setTimeout(addBall, 120);
+    }
+
+    addBall();
+  }
+
+  function showMiku() {
+    if (root.querySelector('.snow-miku-character')) return;
+
+    const miku = document.createElement('img');
+    miku.className = 'snow-miku-character';
+    miku.src = GIF_URL;
+    miku.alt = 'Hatsune Miku';
+    miku.referrerPolicy = 'no-referrer';
+    miku.style.setProperty('--miku-top', `${10 + Math.random() * 65}%`);
+
+    root.appendChild(miku);
+    dropPinkBalls();
+
+    // Dispare la marginea dreaptă și revine după un minut.
+    miku.addEventListener('animationend', () => {
+      miku.remove();
+      window.setTimeout(showMiku, HIDDEN_DURATION);
+    }, { once: true });
+  }
+
+  showMiku();
+})();

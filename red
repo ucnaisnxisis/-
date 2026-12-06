@@ -112,6 +112,8 @@
         'animalzooporn.rocks',
         'analbestialitysex.com',
         'dogzoofiliatube.fun',
+        'www.bilibili.tv',
+        'weawow.com',
 
     ];
 

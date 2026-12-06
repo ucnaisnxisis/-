@@ -1,0 +1,329 @@
+// ==UserScript==
+// @name         Pride — inimioare, steaguri și mesaje
+// @namespace    local.pride.effects
+// @version      1.2.0
+// @description  Ploaie continuă de steaguri și inimioare Pride, mesaj periodic și GIF-uri animate
+// @match        *://*/*
+// @grant        none
+// @run-at       document-idle
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  if (document.getElementById('pride-effects-root')) return;
+
+  // Adaugă linkuri directe către GIF-uri. Lasă "" dacă nu ai un link.
+  const GIF_URLS = {
+    aroAce: 'https://64.media.tumblr.com/034700a0d5d500b3cae47e0d8310b294/f07b469bcf573314-37/s540x810/6ec0c1ebfdfa5626935449868a3cc699b7318042.gifv',
+    asexual: 'https://64.media.tumblr.com/bb84bcbe233f0146afe61439da862fe9/25093720ad2b1289-cd/s1280x1920/06f0fdecc56468cd0ed8fc4ecf73a73fed519c4e.gifv',
+    animeSexual: ''
+  };
+
+  const MESSAGE_INTERVAL_MS = 50_000;
+  const MESSAGE_DURATION_MS = 11_000;
+  const TRAVERSE_MS = 20_000;
+  const RETURN_DELAY_MS = 60_000;
+
+  const heartTypes = ['❤️', '🧡', '💛', '💚', '💙', '💜'];
+  const prideFlags = ['🏳️‍🌈', '🏳️‍⚧️'];
+
+  const travelers = [
+    { name: 'AroAce', emoji: '🏳️‍🌈', url: GIF_URLS.aroAce },
+    { name: 'Asexual', emoji: '🏳️‍🌈', url: GIF_URLS.asexual },
+    { name: 'AnimeSexual', emoji: '🏳️‍🌈', url: GIF_URLS.animeSexual }
+  ];
+
+  const style = document.createElement('style');
+  style.textContent = `
+    #pride-effects-root {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483647;
+      overflow: hidden;
+      pointer-events: none;
+      contain: strict;
+      font-family: system-ui, sans-serif;
+    }
+
+    .pride-fall {
+      position: absolute;
+      top: -50px;
+      user-select: none;
+      animation: pride-fall linear forwards;
+      will-change: transform, opacity;
+    }
+
+    .pride-heart {
+      filter: drop-shadow(0 1px 3px #0005);
+    }
+
+    .pride-flag-fall {
+      display: block;
+      width: 34px;
+      height: 34px;
+      object-fit: contain;
+      filter: drop-shadow(0 1px 3px #0005);
+    }
+
+    .pride-flag-emoji {
+      font-size: 28px;
+      line-height: 34px;
+      text-align: center;
+    }
+
+    .pride-message {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: clamp(24px, 5vw, 56px);
+      font-weight: 800;
+      white-space: pre;
+      text-shadow: 0 2px 5px #0008;
+      animation: pride-message ${MESSAGE_DURATION_MS}ms ease-in-out forwards;
+      will-change: transform, opacity;
+    }
+
+    .pride-traveler {
+      position: absolute;
+      top: var(--traveler-top, 50%);
+      left: 0;
+      width: min(150px, 32vw);
+      height: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 4px #0006);
+      animation: pride-cross ${TRAVERSE_MS}ms linear forwards;
+    }
+
+    .pride-traveler-fallback {
+      position: absolute;
+      top: var(--traveler-top, 50%);
+      left: 0;
+      animation: pride-cross ${TRAVERSE_MS}ms linear forwards;
+      font-size: clamp(54px, 12vw, 120px);
+      line-height: 1;
+      filter: drop-shadow(0 2px 4px #0006);
+    }
+
+    @keyframes pride-fall {
+      to {
+        transform: translate(20px, 110vh) rotate(360deg);
+        opacity: 0.25;
+      }
+    }
+
+    @keyframes pride-cross {
+      from { transform: translateX(-100%); }
+      to   { transform: translateX(100vw); }
+    }
+
+    @keyframes pride-message {
+      0% {
+        opacity: 0;
+        transform: translate(120vw, -50%);
+      }
+      12% {
+        opacity: 1;
+        transform: translate(-50%, -50%);
+      }
+      82% {
+        opacity: 1;
+        transform: translate(-50%, -50%);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-170vw, -50%);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pride-fall,
+      .pride-traveler,
+      .pride-traveler-fallback,
+      .pride-message {
+        animation-duration: 0.01ms !important;
+      }
+    }
+  `;
+
+  (document.head || document.documentElement).appendChild(style);
+
+  const root = document.createElement('div');
+  root.id = 'pride-effects-root';
+  root.setAttribute('aria-hidden', 'true');
+  document.documentElement.appendChild(root);
+
+  function addFallingEmoji(emoji, className, duration) {
+    const item = document.createElement('span');
+    item.className = `pride-fall ${className}`;
+    item.textContent = emoji;
+    item.style.left = `${Math.random() * 100}%`;
+    item.style.animationDuration = `${duration + Math.random() * 4000}ms`;
+
+    if (className.includes('heart')) {
+      item.style.fontSize = `${17 + Math.random() * 16}px`;
+    }
+
+    root.appendChild(item);
+    item.addEventListener('animationend', () => item.remove(), { once: true });
+  }
+
+  function addFallingFlag(flag) {
+    const left = `${Math.random() * 100}%`;
+    const duration = `${7 + Math.random() * 5}s`;
+
+    if (!flag.url) {
+      const emoji = document.createElement('span');
+      emoji.className = 'pride-fall pride-flag-emoji';
+      emoji.textContent = flag.emoji;
+      emoji.style.left = left;
+      emoji.style.animationDuration = duration;
+      root.appendChild(emoji);
+      emoji.addEventListener('animationend', () => emoji.remove(), { once: true });
+      return;
+    }
+
+    const img = document.createElement('img');
+    img.className = 'pride-fall pride-flag-fall';
+    img.src = flag.url;
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.style.left = left;
+    img.style.animationDuration = duration;
+
+    img.addEventListener('error', () => {
+      const fallback = document.createElement('span');
+      fallback.className = 'pride-fall pride-flag-emoji';
+      fallback.textContent = flag.emoji;
+      fallback.style.left = left;
+      fallback.style.animationDuration = duration;
+      img.replaceWith(fallback);
+      fallback.addEventListener('animationend', () => fallback.remove(), { once: true });
+    }, { once: true });
+
+    root.appendChild(img);
+    img.addEventListener('animationend', () => img.remove(), { once: true });
+  }
+
+  function startGentleRain() {
+    // Steagurile apar mult mai des decât inimioarele.
+    function addFlag() {
+      if (!root.isConnected) return;
+
+      // Aproximativ 80% dintre obiectele noi sunt steaguri sau GIF-uri.
+      if (Math.random() < 0.8) {
+        if (Math.random() < 0.55) {
+          const emoji = prideFlags[Math.floor(Math.random() * prideFlags.length)];
+          addFallingEmoji(emoji, 'pride-flag-emoji', 7000);
+        } else {
+          const flag = travelers[Math.floor(Math.random() * travelers.length)];
+          addFallingFlag(flag);
+        }
+      }
+
+      window.setTimeout(addFlag, 260);
+    }
+
+    function addHeart() {
+      if (!root.isConnected) return;
+
+      addFallingEmoji(
+        heartTypes[Math.floor(Math.random() * heartTypes.length)],
+        'pride-heart',
+        9000
+      );
+
+      window.setTimeout(addHeart, 1400 + Math.random() * 900);
+    }
+
+    addFlag();
+    addHeart();
+  }
+
+  function showMessage() {
+    const message = document.createElement('div');
+    message.className = 'pride-message';
+
+    const colors = [
+      '#ff4b4b',
+      '#ff9f1c',
+      '#ffe033',
+      '#36c96b',
+      '#3987ff',
+      '#a855f7'
+    ];
+
+    [...'Happy Pride'].forEach((char, index) => {
+      const span = document.createElement('span');
+      span.textContent = char;
+      span.style.color = colors[index % colors.length];
+      message.appendChild(span);
+    });
+
+    root.appendChild(message);
+    message.addEventListener('animationend', () => message.remove(), { once: true });
+  }
+
+  function showTraveler(traveler) {
+    const top = `${10 + Math.random() * 65}%`;
+
+    function scheduleNext() {
+      window.setTimeout(() => showTraveler(traveler), RETURN_DELAY_MS);
+    }
+
+    if (traveler.url) {
+      const img = document.createElement('img');
+      img.className = 'pride-traveler';
+      img.src = traveler.url;
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.style.setProperty('--traveler-top', top);
+
+      img.addEventListener('error', () => {
+        const fallback = document.createElement('span');
+        fallback.className = 'pride-traveler-fallback';
+        fallback.textContent = traveler.emoji;
+        fallback.style.setProperty('--traveler-top', top);
+
+        img.replaceWith(fallback);
+        fallback.addEventListener('animationend', () => {
+          fallback.remove();
+          scheduleNext();
+        }, { once: true });
+      }, { once: true });
+
+      img.addEventListener('animationend', () => {
+        img.remove();
+        scheduleNext();
+      }, { once: true });
+
+      root.appendChild(img);
+      return;
+    }
+
+    const fallback = document.createElement('span');
+    fallback.className = 'pride-traveler-fallback';
+    fallback.textContent = traveler.emoji;
+    fallback.setAttribute('aria-label', traveler.name);
+    fallback.style.setProperty('--traveler-top', top);
+
+    root.appendChild(fallback);
+    fallback.addEventListener('animationend', () => {
+      fallback.remove();
+      scheduleNext();
+    }, { once: true });
+  }
+
+  startGentleRain();
+
+  showMessage();
+  window.setInterval(showMessage, MESSAGE_INTERVAL_MS);
+
+  // GIF-urile/emoji-urile traversează ecranul pe rând.
+  window.setTimeout(() => {
+    travelers.forEach((traveler, index) => {
+      window.setTimeout(() => showTraveler(traveler), index * 2500);
+    });
+  }, 10_000);
+})();

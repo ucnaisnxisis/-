@@ -1,0 +1,429 @@
+// ==UserScript==
+// @name         Sakura, confetti, chibi și mascotă
+// @namespace    local
+// @version      1.3
+// @description  Animații decorative universale: confetti, sakura, chibi și mascotă
+// @match        *://*/*
+// @run-at       document-idle
+// @grant        none
+// ==/UserScript==
+
+(() => {
+  "use strict";
+
+  if (window.top !== window.self || document.getElementById("decorative-effects-host")) {
+    return;
+  }
+
+  const host = document.createElement("div");
+  host.id = "decorative-effects-host";
+
+  Object.assign(host.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "2147483647",
+    pointerEvents: "none"
+  });
+
+  document.documentElement.appendChild(host);
+
+  const shadow = host.attachShadow({ mode: "open" });
+
+  shadow.innerHTML = `
+    <style>
+      :host { all: initial; }
+
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+
+      #chibi {
+        position: fixed;
+        left: -100px;
+        bottom: 12%;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
+        visibility: hidden;
+        filter: drop-shadow(0 2px 3px #0008);
+        font-family: system-ui, sans-serif;
+      }
+
+      #chibi-gif {
+        display: block;
+        width: 70px;
+        height: auto;
+        object-fit: contain;
+        background: transparent;
+      }
+
+      #chibi-fallback {
+        display: none;
+        font-size: 42px;
+        line-height: 1;
+        transform-origin: center;
+      }
+
+      #chibi-bubble {
+        color: #fff;
+        background: #37243ddd;
+        border: 1px solid #ffd6ec;
+        border-radius: 12px;
+        padding: 6px 9px;
+        font-size: 14px;
+      }
+
+      #mascot {
+        position: fixed;
+        top: 12%;
+        left: 50%;
+        transform: translate(-50%, -10px) scale(0.9);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: min(90vw, 420px);
+        padding: 12px 16px;
+        border: 1px solid #ffd6ec;
+        border-radius: 18px;
+        color: #fff;
+        background: #37243dee;
+        box-shadow: 0 4px 18px #0005;
+        font: 15px system-ui, sans-serif;
+        text-align: center;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 250ms ease, transform 250ms ease;
+      }
+
+      #mascot.visible {
+        opacity: 1;
+        visibility: visible;
+        transform: translate(-50%, 0) scale(1);
+      }
+
+      #mascot-face {
+        font-size: 38px;
+        line-height: 1;
+      }
+
+      #mascot-text {
+        line-height: 1.35;
+      }
+
+      @keyframes chibiLTR {
+        from { left: -100px; }
+        to   { left: calc(100vw + 100px); }
+      }
+
+      @keyframes chibiRTL {
+        from { left: calc(100vw + 100px); }
+        to   { left: -100px; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #mascot { transition: none; }
+      }
+    </style>
+
+    <canvas></canvas>
+
+    <div id="chibi">
+      <img
+        id="chibi-gif"
+        src="https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fi.pinimg.com%2Foriginals%2Fb8%2F38%2Fed%2Fb838ed9eead6ce4b448bc020883ec881.gif&f=1&nofb=1&ipt=0050e626707497671b33a31905a0b5fbe243837f2989a6b8b8275adf9e8b96ec&ipo=images"
+        alt=""
+      >
+      <span id="chibi-fallback" aria-hidden="true">👧🏻🎀</span>
+      <span id="chibi-bubble">Bună!</span>
+    </div>
+
+    <div id="mascot" role="status" aria-live="polite">
+      <span id="mascot-face" aria-hidden="true">🐱🎁</span>
+      <span id="mascot-text"></span>
+    </div>
+  `;
+
+  const canvas = shadow.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const chibi = shadow.querySelector("#chibi");
+  const chibiGif = shadow.querySelector("#chibi-gif");
+  const chibiFallback = shadow.querySelector("#chibi-fallback");
+  const chibiBubble = shadow.querySelector("#chibi-bubble");
+  const mascot = shadow.querySelector("#mascot");
+  const mascotFace = shadow.querySelector("#mascot-face");
+  const mascotText = shadow.querySelector("#mascot-text");
+
+  let width = 0;
+  let height = 0;
+  let particles = [];
+
+  // Confetti durează 20 s; apoi urmează 180 s de sakura.
+  // În ultimele 2 s de confetti începe și sakura.
+  const startTime = Date.now();
+  const confettiDuration = 20_000;
+  const sakuraDuration = 180_000;
+  const cycleDuration = confettiDuration + sakuraDuration;
+  let lastCycle = -1;
+
+  let nextChibiDirection = "LTR";
+  let chibiTimer = null;
+  let mascotTimer = null;
+  let lastHourKey = "";
+  let lastFourMinuteKey = "";
+  let lastSpecialMinuteKey = "";
+  let previousUrl = location.href;
+
+  const specialTimes = {
+    "00:00": "Felicitări pentru 00:00! ✨",
+    "01:11": "Felicitări pentru 01:11! 🌟",
+    "02:22": "Felicitări pentru 02:22! 🎉",
+    "03:33": "Felicitări pentru 03:33! 💫",
+    "04:44": "Felicitări pentru 04:44! 🎊",
+    "05:55": "Felicitări pentru 05:55! 🌸",
+    "11:11": "Felicitări pentru 11:11! ✨",
+    "22:22": "Felicitări pentru 22:22! 🌙"
+  };
+
+  chibiGif.addEventListener("error", () => {
+    chibiGif.style.display = "none";
+    chibiFallback.style.display = "inline";
+  });
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    width = window.innerWidth;
+    height = window.innerHeight;
+
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function getCyclePosition(now) {
+    return (now - startTime) % cycleDuration;
+  }
+
+  function isConfettiActive(now) {
+    return getCyclePosition(now) < confettiDuration;
+  }
+
+  function isSakuraActive(now) {
+    // Sakura pornește cu 2 s înainte să se termine confetti-ul.
+    return getCyclePosition(now) >= confettiDuration - 2_000;
+  }
+
+  function addPetal() {
+    particles.push({
+      kind: "petal",
+      x: Math.random() * width,
+      y: -12,
+      vx: Math.random() * 0.8 - 0.4,
+      vy: 0.8 + Math.random() * 1.4,
+      size: 4 + Math.random() * 5,
+      angle: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 0.06
+    });
+  }
+
+  function addConfetti() {
+    const colors = [
+      "#ff4f9a",
+      "#ffd84f",
+      "#57d8ff",
+      "#9b7bff",
+      "#65df91"
+    ];
+
+    particles.push({
+      kind: "confetti",
+      x: Math.random() * width,
+      y: -12,
+      vx: Math.random() * 3 - 1.5,
+      vy: 2 + Math.random() * 3,
+      size: 4 + Math.random() * 5,
+      angle: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 0.16,
+      color: colors[Math.floor(Math.random() * colors.length)]
+    });
+  }
+
+  function formatLocalTime(date) {
+    return date.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  function showMascot(message, duration = 5_000, gift = false) {
+    clearTimeout(mascotTimer);
+
+    mascotFace.textContent = gift ? "🐱🎁" : "🐱";
+    mascotText.textContent = message;
+    mascot.classList.add("visible");
+
+    mascotTimer = setTimeout(() => {
+      mascot.classList.remove("visible");
+    }, duration);
+  }
+
+  function checkClockEvents() {
+    const now = new Date();
+    const timeText = formatLocalTime(now);
+
+    const hourKey =
+      `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`;
+
+    const fourMinuteKey =
+      `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-` +
+      `${now.getHours()}-${Math.floor(now.getMinutes() / 4)}`;
+
+    const specialMinuteKey =
+      `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${timeText}`;
+
+    const specialMessage = specialTimes[timeText];
+
+    if (specialMessage && lastSpecialMinuteKey !== specialMinuteKey) {
+      lastSpecialMinuteKey = specialMinuteKey;
+      showMascot(specialMessage, 7_000, true);
+      lastHourKey = hourKey;
+      lastFourMinuteKey = fourMinuteKey;
+      return;
+    }
+
+    if (now.getMinutes() === 0 && lastHourKey !== hourKey) {
+      lastHourKey = hourKey;
+      showMascot(`Este ora ${timeText}.`, 5_000, false);
+      lastFourMinuteKey = fourMinuteKey;
+      return;
+    }
+
+    if (now.getMinutes() % 4 === 0 && lastFourMinuteKey !== fourMinuteKey) {
+      lastFourMinuteKey = fourMinuteKey;
+      showMascot(`Un mic cadou pentru tine! 🎁 ${timeText}`, 5_000, true);
+    }
+  }
+
+  function scheduleNextChibi() {
+    const delaySeconds = 4 + Math.random() * 116;
+
+    chibiTimer = setTimeout(() => {
+      const goingRight = nextChibiDirection === "LTR";
+      const flip = goingRight ? "scaleX(1)" : "scaleX(-1)";
+
+      chibi.style.animation = "none";
+      chibi.style.visibility = "visible";
+      chibiGif.style.transform = flip;
+      chibiFallback.style.transform = flip;
+      chibiBubble.textContent = "Bună!";
+
+      void chibi.offsetWidth;
+      chibi.style.animation = `chibi${nextChibiDirection} 7s linear 1 both`;
+
+      nextChibiDirection = goingRight ? "RTL" : "LTR";
+    }, delaySeconds * 1_000);
+  }
+
+  chibi.addEventListener("animationend", event => {
+    if (event.target !== chibi) return;
+
+    chibi.style.visibility = "hidden";
+    chibi.style.animation = "none";
+    scheduleNextChibi();
+  });
+
+  function animate() {
+    const now = Date.now();
+    const cycle = Math.floor((now - startTime) / cycleDuration);
+
+    if (cycle !== lastCycle) {
+      lastCycle = cycle;
+      particles = [];
+    }
+
+    const confettiActive = isConfettiActive(now);
+    const sakuraActive = isSakuraActive(now);
+
+    // Dublare față de emisia de bază: două bucăți per emisie.
+    if (confettiActive && Math.random() < 0.75) {
+      addConfetti();
+      addConfetti();
+    }
+
+    if (sakuraActive && Math.random() < 0.22) {
+      addPetal();
+    }
+
+    ctx.clearRect(0, 0, width, height);
+
+    for (const particle of particles) {
+      particle.x += particle.vx + Math.sin(particle.y / 35) * 0.35;
+      particle.y += particle.vy;
+      particle.angle += particle.spin;
+
+      ctx.save();
+      ctx.translate(particle.x, particle.y);
+      ctx.rotate(particle.angle);
+
+      if (particle.kind === "petal") {
+        ctx.fillStyle = "#ffb7d5";
+        ctx.beginPath();
+        ctx.ellipse(
+          0,
+          0,
+          particle.size,
+          particle.size * 0.58,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      } else {
+        ctx.fillStyle = particle.color;
+        ctx.fillRect(
+          -particle.size / 2,
+          -particle.size / 2,
+          particle.size,
+          particle.size * 0.65
+        );
+      }
+
+      ctx.restore();
+    }
+
+    particles = particles.filter(particle => particle.y < height + 20);
+
+    if (particles.length > 1_500) {
+      particles.splice(0, particles.length - 1_500);
+    }
+
+    requestAnimationFrame(animate);
+  }
+
+  function checkForNewPage() {
+    if (location.href === previousUrl) return;
+
+    previousUrl = location.href;
+    showMascot(`Ai ajuns pe o pagină nouă. ${formatLocalTime(new Date())}`, 5_000, false);
+  }
+
+  window.addEventListener("resize", resizeCanvas, { passive: true });
+
+  resizeCanvas();
+  showMascot(`Bună! Este ${formatLocalTime(new Date())}.`, 5_000, false);
+  checkClockEvents();
+
+  setInterval(checkClockEvents, 1_000);
+  setInterval(checkForNewPage, 1_000);
+  setInterval(() => {
+    showMascot(`Este ${formatLocalTime(new Date())}.`, 5_000, false);
+  }, 120_000);
+
+  scheduleNextChibi();
+  requestAnimationFrame(animate);
+})();

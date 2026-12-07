@@ -1,0 +1,286 @@
+// ==UserScript==
+// @name         Pink Mode — 10 moduri
+// @namespace    local.pinkmode
+// @version      9.0.0
+// @description  Default 0, Auto roz, patru moduri Light și patru moduri Dark.
+// @match        *://*/*
+// @run-at       document-start
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addValueChangeListener
+// @require      https://cdn.jsdelivr.net/npm/darkreader@4.9.96/darkreader.min.js
+// ==/UserScript==
+
+(() => {
+    'use strict';
+
+    const MODE_KEY = 'pink-global-mode';
+
+    /*
+     * Palete ajustabile.
+     * background = culoarea principală a fundalului
+     * text       = culoarea principală a textului
+     */
+    const LIGHT_PALETTES = {
+        light1: { background: '#f8d7e8', text: '#74144f' },
+        light2: { background: '#f5c5dc', text: '#671044' },
+        light3: { background: '#f7e3ec', text: '#7c2559' },
+        light4: { background: '#efb6d2', text: '#4f1034' }
+    };
+
+    const DARK_PALETTES = {
+        dark1: { background: '#3b102b', text: '#f5e6ef' },
+        dark2: { background: '#4b1738', text: '#f8eaf2' },
+        dark3: { background: '#54203f', text: '#f8eaf2' },
+        dark4: { background: '#572742', text: '#f8eaf2' }
+    };
+
+    /*
+     * Păstrate pentru reglaje individuale ulterioare.
+     * Nu exclud site-uri din Lightmode sau Darkmode.
+     */
+    const LIGHTMODE_EXCEPTIONS = ['reddit.com'];
+    const DARKMODE_EXCEPTIONS = [
+        'duckduckgo.com',
+        'youtube.com',
+        'anime-nexus.io'
+    ];
+
+    const MODES = [
+        'default0',
+        'auto',
+        'light1',
+        'light2',
+        'light3',
+        'light4',
+        'dark1',
+        'dark2',
+        'dark3',
+        'dark4'
+    ];
+
+    const LABELS = {
+        default0: '⚪ Default 0',
+        auto: '🩷 Auto roz',
+        light1: '🌸 Lightmode 1',
+        light2: '🌸 Lightmode 2',
+        light3: '🌸 Lightmode 3',
+        light4: '🌸 Lightmode 4',
+        dark1: '🌙 Darkmode 1',
+        dark2: '🌙 Darkmode 2',
+        dark3: '🌙 Darkmode 3',
+        dark4: '🌙 Darkmode 4'
+    };
+
+    const SWITCHER_ID = 'tm-pink-mode-switcher';
+
+    function getMode() {
+        const saved = GM_getValue(MODE_KEY, 'default0');
+        return MODES.includes(saved) ? saved : 'default0';
+    }
+
+    function normalizeHost(host) {
+        return host.toLowerCase().replace(/^www\./, '');
+    }
+
+    function matchesHost(domains) {
+        const host = normalizeHost(location.hostname);
+
+        return domains.some(domain => {
+            const normalized = normalizeHost(domain);
+            return host === normalized || host.endsWith('.' + normalized);
+        });
+    }
+
+    function isSwitcherHost() {
+        const host = normalizeHost(location.hostname);
+
+        return host === 'duckduckgo.com' ||
+            host === 'noai.duckduckgo.com';
+    }
+
+    function parseRgb(color) {
+        if (!color) return null;
+
+        const values = color.match(/[\d.]+/g);
+        if (!values || values.length < 3) return null;
+
+        const rgb = values.slice(0, 3).map(Number);
+        const alpha = values.length >= 4 ? Number(values[3]) : 1;
+
+        if (alpha < 0.15) return null;
+        return rgb;
+    }
+
+    function brightness(rgb) {
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    }
+
+    function detectSiteTheme() {
+        const root = document.documentElement;
+        if (!root) return 'light';
+
+        // Întâi verifică declarațiile explicite ale site-ului.
+        const meta = document.querySelector(
+            'meta[name="color-scheme" i]'
+        );
+
+        const declared = [
+            meta?.content || '',
+            getComputedStyle(root).getPropertyValue('color-scheme') || '',
+            root.getAttribute('data-theme') || '',
+            root.className?.toString() || ''
+        ].join(' ').toLowerCase();
+
+        if (/\bdark\b/.test(declared)) return 'dark';
+        if (/\blight\b/.test(declared)) return 'light';
+
+        // Apoi estimează tema din fundalurile reale ale paginii.
+        const elements = [
+            document.querySelector('main'),
+            document.body,
+            root
+        ].filter(Boolean);
+
+        let lightScore = 0;
+        let darkScore = 0;
+
+        for (const element of elements) {
+            const rgb = parseRgb(getComputedStyle(element).backgroundColor);
+            if (!rgb) continue;
+
+            const value = brightness(rgb);
+            if (value > 155) lightScore++;
+            if (value < 100) darkScore++;
+        }
+
+        if (darkScore > lightScore) return 'dark';
+        if (lightScore > darkScore) return 'light';
+
+        // Ultima variantă: preferința temei din browser/sistem.
+        return window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+    }
+
+    function makeTheme(mode) {
+        let palette;
+        let darkReaderMode;
+
+        if (mode === 'auto') {
+            const siteTheme = detectSiteTheme();
+
+            if (siteTheme === 'dark') {
+                palette = DARK_PALETTES.dark1;
+                darkReaderMode = 1;
+            } else {
+                palette = LIGHT_PALETTES.light1;
+                darkReaderMode = 0;
+            }
+        } else if (mode.startsWith('light')) {
+            palette = LIGHT_PALETTES[mode];
+            darkReaderMode = 0;
+        } else {
+            palette = DARK_PALETTES[mode];
+            darkReaderMode = 1;
+        }
+
+        return {
+            mode: darkReaderMode,
+            brightness: 100,
+            contrast: 100,
+            sepia: 0,
+
+            lightSchemeBackgroundColor: palette.background,
+            lightSchemeTextColor: palette.text,
+
+            darkSchemeBackgroundColor: palette.background,
+            darkSchemeTextColor: palette.text
+        };
+    }
+
+    function applyMode() {
+        const mode = getMode();
+
+        // Default 0: fără colorare; site-ul își păstrează tema originală.
+        DarkReader.disable();
+        if (mode === 'default0') return;
+
+        // Auto roz și cele opt palete folosesc un singur motor de temă.
+        DarkReader.enable(makeTheme(mode));
+    }
+
+    function setImportantStyle(element, property, value) {
+        element.style.setProperty(property, value, 'important');
+    }
+
+    function installSwitcher() {
+        if (!isSwitcherHost()) return;
+
+        const parent = document.body || document.documentElement;
+        if (!parent || document.getElementById(SWITCHER_ID)) return;
+
+        const button = document.createElement('button');
+        button.id = SWITCHER_ID;
+        button.type = 'button';
+
+        setImportantStyle(button, 'position', 'fixed');
+        setImportantStyle(button, 'right', '16px');
+        setImportantStyle(button, 'bottom', '16px');
+        setImportantStyle(button, 'z-index', '2147483647');
+        setImportantStyle(button, 'padding', '10px 14px');
+        setImportantStyle(button, 'border', '2px solid #c71585');
+        setImportantStyle(button, 'border-radius', '12px');
+        setImportantStyle(button, 'background', '#3b102b');
+        setImportantStyle(button, 'color', '#f5e6ef');
+        setImportantStyle(button, 'font', 'bold 14px sans-serif');
+        setImportantStyle(button, 'cursor', 'pointer');
+        setImportantStyle(button, 'box-shadow', '0 2px 10px #0008');
+
+        function updateLabel() {
+            button.textContent = LABELS[getMode()];
+        }
+
+        button.addEventListener('click', () => {
+            const current = getMode();
+            const index = MODES.indexOf(current);
+            const next = MODES[(index + 1) % MODES.length];
+
+            GM_setValue(MODE_KEY, next);
+            location.reload();
+        });
+
+        updateLabel();
+        parent.appendChild(button);
+    }
+
+    function start() {
+        applyMode();
+        installSwitcher();
+
+        // Asigură apariția switcherului dacă pagina își creează body-ul ulterior.
+        const observer = new MutationObserver(() => {
+            if (isSwitcherHost()) installSwitcher();
+        });
+
+        if (document.documentElement) {
+            observer.observe(document.documentElement, {
+                childList: true,
+                subtree: true
+            });
+        }
+    }
+
+    GM_addValueChangeListener((key, oldValue, newValue, remote) => {
+        if (key === MODE_KEY && remote) {
+            location.reload();
+        }
+    });
+
+    if (document.documentElement) {
+        start();
+    } else {
+        document.addEventListener('DOMContentLoaded', start, { once: true });
+    }
+})();

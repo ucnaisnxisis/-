@@ -1,0 +1,357 @@
+// ==UserScript==
+// @name         Sakura, confetti și personaj cu ceas
+// @namespace    local
+// @version      2.2
+// @description  Sakura continuă, confetti la ora fixă și personaj animat cu ceas colorat
+// @match        *://*/*
+// @run-at       document-idle
+// @grant        none
+// ==/UserScript==
+
+(() => {
+  "use strict";
+
+  if (window.top !== window.self || document.getElementById("sakura-overlay-host")) {
+    return;
+  }
+
+  const host = document.createElement("div");
+  host.id = "sakura-overlay-host";
+
+  Object.assign(host.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "2147483647",
+    pointerEvents: "none"
+  });
+
+  document.documentElement.appendChild(host);
+
+  const shadow = host.attachShadow({ mode: "open" });
+
+  shadow.innerHTML = `
+    <style>
+      :host {
+        all: initial;
+      }
+
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+
+      #walker {
+        position: fixed;
+        top: 72%;
+        left: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
+        font: 14px system-ui, sans-serif;
+        filter: drop-shadow(0 2px 3px #0008);
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      #character {
+        display: block;
+        width: 90px;
+        height: auto;
+        object-fit: contain;
+        background: transparent;
+      }
+
+      #emoji-fallback {
+        display: none;
+        font-size: 42px;
+        line-height: 1;
+      }
+
+      #clock {
+        color: white;
+        background: #37243ddd;
+        border: 1px solid #ffd6ec;
+        border-radius: 12px;
+        padding: 5px 9px;
+        font-weight: 700;
+        text-shadow: 0 1px 2px #0008;
+      }
+
+      #clock.rainbow {
+        color: transparent;
+        background-image: linear-gradient(
+          90deg,
+          #ff3030,
+          #ff9d00,
+          #ffe600,
+          #35c759,
+          #168cff,
+          #8b45d1,
+          #ff4fa3
+        );
+        background-clip: text;
+        -webkit-background-clip: text;
+        text-shadow: none;
+      }
+
+      @keyframes walkLTR {
+        from { left: -110px; }
+        to   { left: calc(100vw + 110px); }
+      }
+
+      @keyframes walkRTL {
+        from { left: calc(100vw + 110px); }
+        to   { left: -110px; }
+      }
+    </style>
+
+    <canvas></canvas>
+
+    <div id="walker">
+      <img
+        id="character"
+        src="https://external-content.duckduckgo.com/iu/?u=https%3A%2F%2Fopengameart.org%2Fsites%2Fdefault%2Ffiles%2Fwalk9_0.gif&f=1&nofb=1&ipt=3e851d4653fc2e27583412635f2fb1624823bb0a2433a7b2bb63701d703e37c3&ipo=images"
+        alt=""
+      >
+      <span id="emoji-fallback" aria-hidden="true">👧🏻🎀</span>
+      <span id="clock"></span>
+    </div>
+  `;
+
+  const canvas = shadow.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const walker = shadow.querySelector("#walker");
+  const character = shadow.querySelector("#character");
+  const emojiFallback = shadow.querySelector("#emoji-fallback");
+  const clock = shadow.querySelector("#clock");
+
+  let width = 0;
+  let height = 0;
+  let particles = [];
+  let confettiUntil = 0;
+  let lastHourKey = "";
+  let lastMinuteKey = "";
+  let nextDirection = "LTR";
+
+  const digitColors = {
+    "0": { name: "white", value: "#ffffff" },
+    "1": { name: "blue", value: "#168cff" },
+    "2": { name: "red", value: "#ff3030" },
+    "3": { name: "white", value: "#ffffff" },
+    "4": { name: "pink", value: "#ff69b4" },
+    "5": { name: "black", value: "#111111" },
+    "6": { name: "yellow", value: "#ffe600" },
+    "7": { name: "green", value: "#35c759" },
+    "8": { name: "purple", value: "#9b59d0" },
+    "9": { name: "orange", value: "#ff9d00" }
+  };
+
+  character.addEventListener("error", () => {
+    character.style.display = "none";
+    emojiFallback.style.display = "inline";
+  });
+
+  // Ascunde întregul personaj și ceasul după ce a ieșit din ecran.
+  walker.addEventListener("animationend", event => {
+    if (event.target === walker) {
+      walker.style.visibility = "hidden";
+      walker.style.animation = "none";
+    }
+  });
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    width = window.innerWidth;
+    height = window.innerHeight;
+
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function setClockColor(timeText) {
+    const counts = {};
+
+    for (const digit of timeText) {
+      if (!/\d/.test(digit)) continue;
+
+      const colorName = digitColors[digit].name;
+      counts[colorName] = (counts[colorName] || 0) + 1;
+    }
+
+    const highestCount = Math.max(...Object.values(counts));
+    const winners = Object.keys(counts).filter(
+      colorName => counts[colorName] === highestCount
+    );
+
+    clock.classList.remove("rainbow");
+
+    if (winners.length > 1) {
+      clock.classList.add("rainbow");
+      clock.style.color = "transparent";
+      clock.style.backgroundColor = "#37243ddd";
+      return;
+    }
+
+    const winner = winners[0];
+    const colorValue = Object.values(digitColors)
+      .find(color => color.name === winner).value;
+
+    clock.style.color = colorValue;
+
+    // Pentru cifra 5, textul negru primește fundal deschis, ca să rămână lizibil.
+    clock.style.backgroundColor =
+      winner === "black" ? "#ffffffee" : "#37243ddd";
+
+    clock.style.textShadow =
+      winner === "black" ? "none" : "0 1px 2px #0008";
+  }
+
+  function addPetal() {
+    particles.push({
+      kind: "petal",
+      x: Math.random() * width,
+      y: -12,
+      vx: Math.random() * 0.8 - 0.4,
+      vy: 0.8 + Math.random() * 1.4,
+      size: 4 + Math.random() * 5,
+      angle: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 0.06
+    });
+  }
+
+  function addConfetti() {
+    const colors = [
+      "#ff4f9a",
+      "#ffd84f",
+      "#57d8ff",
+      "#9b7bff",
+      "#65df91"
+    ];
+
+    particles.push({
+      kind: "confetti",
+      x: Math.random() * width,
+      y: -12,
+      vx: Math.random() * 3 - 1.5,
+      vy: 2 + Math.random() * 3,
+      size: 4 + Math.random() * 5,
+      angle: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 0.16,
+      color: colors[Math.floor(Math.random() * colors.length)]
+    });
+  }
+
+  function startWalkForThisMinute(now) {
+    const minuteKey =
+      `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-` +
+      `${now.getHours()}-${now.getMinutes()}`;
+
+    if (minuteKey === lastMinuteKey) return;
+    lastMinuteKey = minuteKey;
+
+    const goingRight = nextDirection === "LTR";
+    const flip = goingRight ? "scaleX(1)" : "scaleX(-1)";
+
+    character.style.transform = flip;
+    emojiFallback.style.transform = flip;
+
+    walker.style.animation = "none";
+    walker.style.visibility = "visible";
+    void walker.offsetWidth;
+
+    walker.style.animation = `walk${nextDirection} 11s linear 1 both`;
+
+    nextDirection = goingRight ? "RTL" : "LTR";
+  }
+
+  function updateClockAndHourlyConfetti() {
+    const now = new Date();
+
+    const timeText = now.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+
+    clock.textContent = timeText;
+    setClockColor(timeText);
+    startWalkForThisMinute(now);
+
+    const hourKey =
+      `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`;
+
+    if (now.getMinutes() === 0 && lastHourKey !== hourKey) {
+      lastHourKey = hourKey;
+      confettiUntil = Date.now() + 60_000;
+    }
+  }
+
+  function animate() {
+    ctx.clearRect(0, 0, width, height);
+
+    const confettiIsActive = Date.now() < confettiUntil;
+
+    if (Math.random() < 0.22) {
+      addPetal();
+    }
+
+    if (confettiIsActive && Math.random() < 0.75) {
+      addConfetti();
+    }
+
+    for (const particle of particles) {
+      particle.x += particle.vx + Math.sin(particle.y / 35) * 0.35;
+      particle.y += particle.vy;
+      particle.angle += particle.spin;
+
+      ctx.save();
+      ctx.translate(particle.x, particle.y);
+      ctx.rotate(particle.angle);
+
+      if (particle.kind === "petal") {
+        ctx.fillStyle = "#ffb7d5";
+        ctx.beginPath();
+        ctx.ellipse(
+          0,
+          0,
+          particle.size,
+          particle.size * 0.58,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      } else {
+        ctx.fillStyle = particle.color;
+        ctx.fillRect(
+          -particle.size / 2,
+          -particle.size / 2,
+          particle.size,
+          particle.size * 0.65
+        );
+      }
+
+      ctx.restore();
+    }
+
+    particles = particles.filter(particle => particle.y < height + 20);
+
+    if (particles.length > 500) {
+      particles.splice(0, particles.length - 500);
+    }
+
+    requestAnimationFrame(animate);
+  }
+
+  window.addEventListener("resize", resizeCanvas, { passive: true });
+
+  resizeCanvas();
+  updateClockAndHourlyConfetti();
+  setInterval(updateClockAndHourlyConfetti, 1000);
+  requestAnimationFrame(animate);
+})();

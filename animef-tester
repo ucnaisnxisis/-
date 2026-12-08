@@ -1,0 +1,127 @@
+// ==UserScript==
+// @name         Sakura Human-Porn Filter (prototype)
+// @namespace    local.sakura.filter
+// @version      0.1
+// @description  Acoperă imaginile semnalate de un clasificator local; click pe sakura pentru dezvăluire
+// @match        *://*/*
+// @grant        GM_xmlhttpRequest
+// @connect      *
+// ==/UserScript==
+
+(() => {
+  "use strict";
+
+  const API = "http://127.0.0.1:7860/classify";
+  const checked = new WeakSet();
+  const revealed = new WeakSet();
+
+  function request(options) {
+    return new Promise((resolve, reject) => {
+      GM_xmlhttpRequest({
+        ...options,
+        timeout: 30000,
+        onload: resolve,
+        onerror: reject,
+        ontimeout: () => reject(new Error("Timeout"))
+      });
+    });
+  }
+
+  function cover(img) {
+    if (!img.parentElement || img.dataset.sakuraCovered === "1") return;
+
+    const box = document.createElement("span");
+    box.style.cssText = [
+      "display:inline-block",
+      "position:relative",
+      `width:${img.width || img.naturalWidth}px`,
+      `height:${img.height || img.naturalHeight}px`,
+      "max-width:100%",
+      "vertical-align:middle"
+    ].join(";");
+
+    const coverLayer = document.createElement("span");
+    coverLayer.textContent = "🌸";
+    coverLayer.title = "Apasă pentru a dezvălui imaginea până la refresh";
+    coverLayer.style.cssText = [
+      "position:absolute", "inset:0", "z-index:2147483646",
+      "display:flex", "align-items:center", "justify-content:center",
+      "background:#fff0f6", "font-size:48px", "cursor:pointer",
+      "border:2px solid #f3a6c8", "border-radius:8px"
+    ].join(";");
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "🌸";
+    button.title = "Dezvăluie până la reîncărcarea paginii";
+    button.setAttribute("aria-label", "Dezvăluie imaginea temporar");
+    button.style.cssText = [
+      "position:absolute", "right:6px", "top:6px", "z-index:2147483647",
+      "border:0", "border-radius:50%", "padding:6px",
+      "background:white", "cursor:pointer", "font-size:18px"
+    ].join(";");
+
+    const reveal = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      revealed.add(img);
+      box.replaceWith(img);
+      img.dataset.sakuraCovered = "";
+    };
+
+    coverLayer.addEventListener("click", reveal);
+    button.addEventListener("click", reveal);
+
+    img.before(box);
+    box.append(img, coverLayer, button);
+    img.dataset.sakuraCovered = "1";
+  }
+
+  async function inspect(img) {
+    if (checked.has(img) || revealed.has(img)) return;
+    if (!img.complete || !img.naturalWidth || !img.naturalHeight) return;
+    if (img.naturalWidth < 100 || img.naturalHeight < 100) return;
+
+    checked.add(img);
+
+    try {
+      const downloaded = await request({
+        method: "GET",
+        url: img.currentSrc || img.src,
+        responseType: "blob"
+      });
+      if (downloaded.status < 200 || downloaded.status >= 300) return;
+
+      const form = new FormData();
+      form.append("image", downloaded.response, "image");
+
+      const result = await request({
+        method: "POST",
+        url: API,
+        data: form
+      });
+      if (result.status < 200 || result.status >= 300) return;
+
+      const verdict = JSON.parse(result.responseText);
+      if (verdict.humanPorn === true && !revealed.has(img)) cover(img);
+    } catch (error) {
+      console.debug("[Sakura filter]", error);
+    }
+  }
+
+  function scan(root = document) {
+    root.querySelectorAll?.("img").forEach(inspect);
+  }
+
+  scan();
+  new MutationObserver(records => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (node.matches?.("img")) inspect(node);
+          scan(node);
+        }
+      }
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+})();

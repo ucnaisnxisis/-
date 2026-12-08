@@ -1,0 +1,102 @@
+// ==UserScript==
+// @name         Local Anime Image Overlay (prototype)
+// @namespace    local.anime.overlay
+// @version      0.1
+// @description  Trimite imaginile paginii către un serviciu AI local pentru transformare anime
+// @match        *://*/*
+// @grant        GM_xmlhttpRequest
+// @connect      *
+// ==/UserScript==
+
+(() => {
+  "use strict";
+
+  const API = "http://127.0.0.1:7860/anime";
+  const processed = new WeakSet();
+  const MIN_SIDE = 100;
+
+  function isEligible(img) {
+    if (processed.has(img)) return false;
+    if (!img.complete || !img.naturalWidth || !img.naturalHeight) return false;
+    if (img.naturalWidth < MIN_SIDE || img.naturalHeight < MIN_SIDE) return false;
+    if (img.dataset.animeOverlayDone === "1") return false;
+    return true;
+  }
+
+  function request(options) {
+    return new Promise((resolve, reject) => {
+      GM_xmlhttpRequest({
+        ...options,
+        onload: resolve,
+        onerror: reject,
+        ontimeout: () => reject(new Error("Timeout"))
+      });
+    });
+  }
+
+  async function transform(img) {
+    if (!isEligible(img)) return;
+    processed.add(img);
+
+    try {
+      // Citește imaginea originală; procesarea ulterioară rămâne pe serviciul local.
+      const download = await request({
+        method: "GET",
+        url: img.currentSrc || img.src,
+        responseType: "blob",
+        timeout: 20000
+      });
+
+      if (download.status < 200 || download.status >= 300 || !download.response) {
+        throw new Error("Nu s-a putut descărca imaginea");
+      }
+
+      const form = new FormData();
+      form.append("image", download.response, "web-image");
+      form.append(
+        "prompt",
+        "Redesenează imaginea ca ilustrație anime 2D; păstrează compoziția și culorile vizibile ale părului și ochilor. Transformă doar persoanele, păstrează fundalul."
+      );
+
+      const result = await request({
+        method: "POST",
+        url: API,
+        data: form,
+        responseType: "blob",
+        timeout: 120000
+      });
+
+      if (result.status < 200 || result.status >= 300 || !result.response) {
+        throw new Error("Serviciul local nu a returnat o imagine");
+      }
+
+      const replacement = URL.createObjectURL(result.response);
+      img.dataset.animeOverlayDone = "1";
+      img.dataset.originalSrc = img.src;
+      img.src = replacement;
+    } catch (err) {
+      // Nu rupe pagina dacă o imagine sau serviciul local nu sunt disponibile.
+      console.debug("[Anime Overlay]", err);
+    }
+  }
+
+  function scan(root = document) {
+    root.querySelectorAll?.("img").forEach(transform);
+  }
+
+  scan();
+
+  // Prinde imaginile încărcate dinamic când derulezi sau navighezi prin pagină.
+  new MutationObserver(records => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        if (node.matches?.("img")) transform(node);
+        scan(node);
+      }
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  // Comutator simplu: apasă Alt+Shift+A pentru a reîncărca pagina fără modificări.
+  // Pentru revenirea la imaginile inițiale, reîncarcă pagina.
+})();

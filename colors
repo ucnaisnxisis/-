@@ -1,7 +1,6 @@
 // ==UserScript==
-// @name         Rose Mode automat — palete globale
+// @name         Color Mode automat — palete globale
 // @namespace    local.pinkmode
-// @homepage     https://raw.githubusercontent.com/ucnaisnxisis/-/refs/heads/main/colors
 // @version      8.0.0
 // @description  Moduri de culoare și selector global cu palete multiple.
 // @match        *://*/*
@@ -22,58 +21,59 @@
     const SHADES = (() => {
         const palettes = {
             rose: {
+
                 label: 'Roz',
                 colors: [
-                    '#fff0f5', '#ffe4ec', '#ffd1dc', '#ffb7d5', '#f4b6c2',
+                    '#FF00BB', '#ffe4ec', '#ffd1dc', '#ffb7d5', '#f4b6c2',
                     '#ff8fa3', '#ff5c8a', '#ff007f', '#c2185b', '#6b0036'
                 ]
             },
             red: {
                 label: 'Roșu',
                 colors: [
-                    '#fff1f0', '#ffe1df', '#ffc9c4', '#ffa69e', '#ff7a70',
+                    '#FF0000', '#ffe1df', '#ffc9c4', '#ffa69e', '#ff7a70',
                     '#f04438', '#d92d20', '#b42318', '#8a1c13', '#5c1410'
                 ]
             },
             green: {
                 label: 'Verde',
                 colors: [
-                    '#ecfdf3', '#d1fadf', '#a6f4c5', '#6ce9a6', '#32d583',
+                    '#00FF26', '#d1fadf', '#a6f4c5', '#6ce9a6', '#32d583',
                     '#12b76a', '#039855', '#027a48', '#05603a', '#064e31'
                 ]
             },
             yellow: {
                 label: 'Galben',
                 colors: [
-                    '#fffde7', '#fff9c4', '#fff59d', '#fff176', '#ffee58',
+                    '#FFE600', '#fff9c4', '#fff59d', '#fff176', '#ffee58',
                     '#fdd835', '#f9a825', '#d18b00', '#9a6700', '#654500'
                 ]
             },
             orange: {
                 label: 'Portocaliu',
                 colors: [
-                    '#fff4ed', '#ffe6d5', '#ffd0ad', '#ffb482', '#ff9854',
+                    '#FFA600', '#ffe6d5', '#ffd0ad', '#ffb482', '#ff9854',
                     '#fd853a', '#ec6800', '#c4320a', '#9c2a10', '#6e2718'
                 ]
             },
             purple: {
                 label: 'Mov',
                 colors: [
-                    '#f9f5ff', '#f0e7ff', '#e4d4ff', '#d1b5ff', '#b692f6',
+                    '#AA00FF', '#f0e7ff', '#e4d4ff', '#d1b5ff', '#b692f6',
                     '#9e77ed', '#7f56d9', '#6941c6', '#4a1fb8', '#35115e'
                 ]
             },
             blue: {
                 label: 'Albastru',
                 colors: [
-                    '#eff8ff', '#d1e9ff', '#b2ddff', '#84caff', '#53b1fd',
+                    '#001EFF', '#d1e9ff', '#b2ddff', '#84caff', '#53b1fd',
                     '#2e90fa', '#1570ef', '#175cd3', '#1849a9', '#102a56'
                 ]
             },
             brown: {
                 label: 'Maro',
                 colors: [
-                    '#faf6f2', '#f2e8df', '#e6d2c0', '#d4b49a', '#bd9270',
+                    '#693600', '#f2e8df', '#e6d2c0', '#d4b49a', '#bd9270',
                     '#a8734f', '#875334', '#69402c', '#4e3125', '#35231c'
                 ]
             },

@@ -1,6 +1,7 @@
 // ==UserScript==
 // @name         Rose Mode automat — palete globale
 // @namespace    local.pinkmode
+// @homepage     https://raw.githubusercontent.com/ucnaisnxisis/-/refs/heads/main/colors
 // @version      8.0.0
 // @description  Moduri de culoare și selector global cu palete multiple.
 // @match        *://*/*

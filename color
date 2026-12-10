@@ -202,7 +202,7 @@
         'stiripesurse.ro', 'www.stiripesurse.ro',
         'superadblocktest.com', 'getblocktest.com',
         'impervert.com', 'erogames.com', 'mopoga.com',
-        'www.desktophut.com',
+        'www.desktophut.com', 'duck.ai',
     ];
 
     const isMode6 = matchesHost(MODE_6_HOSTS);

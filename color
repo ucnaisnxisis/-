@@ -184,10 +184,11 @@
         'zooporn.us.com', 'animalzooporn.rocks', 'analbestialitysex.com',
         'dogzoofiliatube.fun', 'www.bilibili.tv', 'weawow.com', 'www.primevideo.com',
         'hentaigames.app', 'www.ero-labs.com', 'hentakugames.com', 'animefire.com',
-        'noai.duckduckgo.com', 'duckduckgo.com', 'eroga.me', 'vnpocket.com',
+        'noai.duckduckgo.com', 'duckduckgo.com', 'eroga.me', 'vnpocket.com', 'www.profm.ro',
         'steamygamer.com', 'erogames.to', 'moeload.com', 'steam250.com', 'www.crunchyroll.com',
         'hentakugames.net', 'www.h-suki.com', 'www.frianime.com', 'www.frianime1.com', 'anirip.ro',
-        'animecorner.me', 'geeki.ro', 'fortareata-otaku.moe', 'www.britannica.com'
+        'animecorner.me', 'geeki.ro', 'fortareata-otaku.moe', 'www.britannica.com',
+        'subs.ro', 'www.themoviedb.org', 'film-bun.ro', 'www.filmnow.ro', 'www.music-channel.ro',
 
     ];
 
@@ -202,7 +203,7 @@
         'stiripesurse.ro', 'www.stiripesurse.ro',
         'superadblocktest.com', 'getblocktest.com',
         'impervert.com', 'erogames.com', 'mopoga.com',
-        'www.desktophut.com', 'duck.ai',
+        'www.desktophut.com', 'duck.ai', 'www.digionline.ro',
     ];
 
     const isMode6 = matchesHost(MODE_6_HOSTS);

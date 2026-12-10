@@ -1,6 +1,7 @@
 // ==UserScript==
 // @name         Color Mode automat — palete globale
 // @namespace    local.pinkmode
+
 // @version      8.0.0
 // @description  Moduri de culoare și selector global cu palete multiple.
 // @match        *://*/*

@@ -1,0 +1,67 @@
+// ==UserScript==
+// @name         Ascundere elemente ryuugames.com
+// @namespace    local.cosmetic
+// @version      1.1
+// @description  Ascunde cosmetic elemente de pe ryuugames.com
+// @match        *://ryuugames.com/*
+// @match        *://www.ryuugames.com/*
+// @run-at       document-start
+// @grant        none
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const style = document.createElement('style');
+  style.textContent = `
+    .tdc-footer-wrap,
+    .td-scroll-up,
+    .td-scroll-up-visible,
+    #td-scroll-up,
+    [id="td-scroll-up"],
+    [class~="td-scroll-up"],
+    [class~="td-scroll-up-visible"],
+    a.td-scroll-up,
+    button.td-scroll-up,
+    .td-icon-menu-up,
+    #wpfront-notification-bar-spacer,
+    .wpfront-notification-bar-spacer,
+    #wpfront-notification-bar-table,
+    .top.wpfront-fixed.wpfront-notification-bar,
+    a[href="https://discord.com/invite/eroge"],
+    .td-pb-span12,
+    .td_block_template_5.tdi_1.td-a-rec-no-translate.td-a-rec-id-header.td-a-rec,
+    .td-post-views,
+    .catalog-card-views,
+    .td-footer-template-13,
+    .td-footer-container.td-footer-wrapper,
+    .td-container-wrap.td-footer-container.td-footer-wrapper,
+    .wp-block-image.size-large.is-resized,
+    #backstretch,
+    .backstretch,
+    #block-41 > .size-full.wp-block-image,
+    #tdi_26,
+    .td-ss-main-sidebar {
+      display: none !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+  `;
+
+  (document.head || document.documentElement).appendChild(style);
+
+  const hideTotalViews = () => {
+    document.querySelectorAll('body *').forEach((el) => {
+      if (el.children.length === 0 && el.textContent.trim() === 'Total views') {
+        el.style.setProperty('display', 'none', 'important');
+      }
+    });
+  };
+
+  document.addEventListener('DOMContentLoaded', hideTotalViews);
+
+  new MutationObserver(hideTotalViews).observe(document.documentElement, {
+    childList: true,
+    subtree: true
+  });
+})();

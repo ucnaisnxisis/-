@@ -159,7 +159,7 @@
 
     const MODE_1_HOSTS = ['m.youtube.com'];
     const MODE_6_HOSTS = ['youtube-nocookie.com', 'www.youtube.com'];
-    const MODE_5_HOSTS = ['archive.org', 'www.desktophut.com'];
+    const MODE_5_HOSTS = ['archive.org', 'www.desktophut.com','anime-nexus.io'];
 
     const MODE_2_HOSTS = [
         'www.xnxx.com', 'porngameshub.com', 'itch.io', 'www.xvideos.com',

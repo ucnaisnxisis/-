@@ -6,6 +6,8 @@
 @@www.youtube-nocookie.com
 @@youtube-ui.l.google.com
 @@ssl.p.jwpcdn.com
+@@eprivacy-storage.eu-sharedservices.olxcdn.com
+@@.cloudfront.net
 @@stackpath.bootstrapcdn.com
 @@encrypted-tbn0.gstatic.com
 @@bysedikamoum.com

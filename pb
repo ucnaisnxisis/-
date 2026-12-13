@@ -8,6 +8,7 @@
 @@ssl.p.jwpcdn.com
 @@eprivacy-storage.eu-sharedservices.olxcdn.com
 @@.cloudfront.net
+@@captcha-delivery.com
 @@stackpath.bootstrapcdn.com
 @@encrypted-tbn0.gstatic.com
 @@bysedikamoum.com

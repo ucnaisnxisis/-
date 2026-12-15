@@ -191,7 +191,8 @@
         'subs.ro', 'www.themoviedb.org', 'film-bun.ro', 'www.filmnow.ro', 'www.music-channel.ro',
         'rainbow-love.ro', 'blogul-lui-atanase.ro', 'taramul-asiei.ro', 'youku.tv',
         'pe-urmele-dragonului.com', 'povesti-din-istanbul.ro', 'anime-nexus.io',
-        'www.rapid7.com', 'www.passfab.com', 'www.webnots.com'
+        'www.rapid7.com', 'www.passfab.com', 'www.webnots.com'','www.beachatlas.com','rudefly.com',
+        'hentaisea.com','anihentai.com','eshentai.tv','www.eporner.com','xanimu.com','www.boafoda.com',
     ];
 
     const MODE_3_HOSTS = [

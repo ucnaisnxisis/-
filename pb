@@ -2,6 +2,7 @@
 ! Description: Prevent websites breakage! Some blocked list break videos, images and others, need to be whitelisted here.
 ! Homepage: https://raw.githubusercontent.com/ucnaisnxisis/-/refs/heads/main/pb
 
+@@91.189.91.82
 @@youtube-nocookie.com
 @@www.youtube-nocookie.com
 @@youtube-ui.l.google.com

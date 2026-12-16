@@ -4,6 +4,8 @@
 ! Caution: You can use this for Adblockers, but is not recommended. Only for Pi-hole/Rasspberry-pi.
 ! Info: Personal use, non-comercial, no-copyright claim, individual. Limit 1,99 MB rules, github.
 
+bea4.v.fwmrm.net
+2975c.v.fwmrm.net
 incoming.telemetry.mozilla.org
 geo.captcha-delivery.com
 events.redditmedia.com

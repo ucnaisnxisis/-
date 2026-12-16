@@ -193,6 +193,8 @@
         'pe-urmele-dragonului.com', 'povesti-din-istanbul.ro', 'anime-nexus.io','www.jpopcharts.com',
         'www.rapid7.com', 'www.passfab.com', 'www.webnots.com','www.beachatlas.com','rudefly.com',
         'hentaisea.com','anihentai.com','eshentai.tv','www.eporner.com','xanimu.com','www.boafoda.com',
+        'www.beatport.com','adventuregamehotspot.com','www.bandsintown.com','www.songkick.com',
+        'www.allmusic.com','www.deezer.com','rateyourmusic.com','cate-zile.com',
     ];
 
     const MODE_3_HOSTS = [

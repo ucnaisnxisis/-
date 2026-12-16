@@ -5,17 +5,14 @@
 @@youtube-nocookie.com
 @@www.youtube-nocookie.com
 @@youtube-ui.l.google.com
-@@ssl.p.jwpcdn.com
 @@eprivacy-storage.eu-sharedservices.olxcdn.com
 @@.cloudfront.net
 @@captcha-delivery.com
 @@stackpath.bootstrapcdn.com
 @@encrypted-tbn0.gstatic.com
 @@bysedikamoum.com
-@@cloudflare.com
 @@cdnjs.cloudflare.com
 @@cdn.jsdelivr.net
-@@redditmedia.com
 @@www.redditstatic.com
 @@dualstack.reddit.map.fastly.net
 @@www.awxcdn.com

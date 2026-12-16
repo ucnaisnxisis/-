@@ -4,6 +4,30 @@
 ! Info: Personal use, non-comercial, no-copyright claim, individual
 ! Warning: Experimental New, for Chromium, Gecko and Adblockers. If doesn't work good, Try: cleanweb-gecko; cleanweb-duo and cleanweb-static (Limit 1,99 MB rules, github >> Try clewanweb-duo1 in future)
 
+##.article-follow-button
+###article-follow-button
+##article-follow-button
+##.reclama-728x90.reclama-slot
+###reclama-728x90.reclama-slot
+##reclama-728x90.reclama-slot
+##.reclama-slot
+##reclama-slot
+###reclama-slot
+###footer-link-reviews
+##.footer-link-reviews
+##footer-link-reviews
+###footer-link-accessibilit
+##.footer-link-accessibilit
+##footer-link-accessibilit
+##block-emailsocialfooterblock
+###block-emailsocialfooterblock
+##.block-emailsocialfooterblock
+##.mobileOnly.uiBtn.artistFollowBtn.followArtist
+###mobileOnly.uiBtn.artistFollowBtn.followArtist
+##mobileOnly.uiBtn.artistFollowBtn.followArtist
+###gdpr-btn-accept-all
+##.gdpr-btn-accept-all
+##gdpr-btn-accept-all
 ###consent_accept_all
 ##.consent_accept_all
 ##consent_accept_all

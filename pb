@@ -3,6 +3,10 @@
 ! Homepage: https://raw.githubusercontent.com/ucnaisnxisis/-/refs/heads/main/pb
 
 @@91.189.91.82
+@@www3.fsonline.app
+@@fsonline.app
+@@fsonline.sbs
+@@ssl.p.jwpcdn.com
 @@youtube-nocookie.com
 @@www.youtube-nocookie.com
 @@youtube-ui.l.google.com

@@ -158,54 +158,54 @@
     }
 
     const MODE_1_HOSTS = ['m.youtube.com'];
-    const MODE_6_HOSTS = ['youtube-nocookie.com', 'www.youtube.com'];
-    const MODE_5_HOSTS = ['archive.org', 'www.desktophut.com'];
+    const MODE_6_HOSTS = ['youtube-nocookie.com','www.youtube.com'];
+    const MODE_5_HOSTS = ['archive.org','www.desktophut.com'];
 
     const MODE_2_HOSTS = [
-        'www.xnxx.com', 'porngameshub.com', 'itch.io', 'www.xvideos.com',
-        'hanime.tv', 'hentaihaven.xxx', 'henvids.com', 'hentaiocean.com',
-        'e-hentai.org', 'hanime.red', 'www.fakku.net', 'hstream.moe',
-        'hentai2read.com', 'hentai.guru', 'www.hentai-foundry.com',
-        'myanimelist.net', 'haho.moe', 'hentai.io', 'www.porn.com','www.google.com',
-        'www.porndig.com', 'hentaihorizon.com', 'www.tiava.com', 'www.makeuseof.com',
-        'www.accuweather.com', 'www.meteoblue.com', 'meteofor.ro', 'www.bleepingcomputer.com',
-        'ziare.com', 'www.biziday.ro', 'newsweek.ro', 'www.ziuanews.ro',
-        'www.capital.ro', 'www.e-politic.ro', 'video.mediafax.ro',
-        'www.xda-developers.com', 'orchard.tomathouse.com', 'www.emag.ro',
-        'www.marcoser.ro', 'www.libertatea.ro', 'ipinfo.io', '2ip.io',
-        'ipmeu.ro', 'checkip.me', 'ipaddress.to', 'whatsmyip.net', 'windows101tricks.com',
-        'myip-address.com', 'whatismyip.live', 'www.virustotal.com',
-        'github.com', 'proton.me', 'proton.com', 'www.pewresearch.org',
-        'breezevpn.com', 'www.bangkokpost.com', 'ublockdns.com', 'www.imdb.com',
-        'pornone.com', 'www.best-hentai-games.com', 'www.comdotgame.com',
-        'basilica.ro', 'ro.yourdoll.com', 'www.pornhub.com', 'wallpapers.com',
-        'www.pornhubpremium.com', 'www.joom.com', 'ro.urdolls.com', 'cinemap.ro',
-        'www.okazii.ro', 'www.shopmania.ro', 'www.sexshop-berceni.ro','www.firefox.com',
-        'zooporn.us.com', 'animalzooporn.rocks', 'analbestialitysex.com',
-        'dogzoofiliatube.fun', 'www.bilibili.tv', 'weawow.com', 'www.primevideo.com',
-        'hentaigames.app', 'www.ero-labs.com', 'hentakugames.com', 'animefire.com',
-        'noai.duckduckgo.com', 'duckduckgo.com', 'eroga.me', 'vnpocket.com', 'www.profm.ro',
-        'steamygamer.com', 'erogames.to', 'moeload.com', 'steam250.com', 'www.crunchyroll.com',
-        'hentakugames.net', 'www.h-suki.com', 'www.frianime.com', 'www.frianime1.com', 'anirip.ro',
-        'animecorner.me', 'geeki.ro', 'fortareata-otaku.moe', 'www.britannica.com',
-        'subs.ro', 'www.themoviedb.org', 'film-bun.ro', 'www.filmnow.ro', 'www.music-channel.ro',
-        'rainbow-love.ro', 'blogul-lui-atanase.ro', 'taramul-asiei.ro', 'youku.tv',
-        'pe-urmele-dragonului.com', 'povesti-din-istanbul.ro', 'anime-nexus.io','www.jpopcharts.com',
-        'www.rapid7.com', 'www.passfab.com', 'www.webnots.com','www.beachatlas.com','rudefly.com',
+        'www.xnxx.com','porngameshub.com','itch.io','www.xvideos.com',
+        'hanime.tv','hentaihaven.xxx','henvids.com','hentaiocean.com',
+        'e-hentai.org','hanime.red','www.fakku.net','hstream.moe',
+        'hentai2read.com','hentai.guru','www.hentai-foundry.com',
+        'myanimelist.net','haho.moe','hentai.io','www.porn.com','www.google.com',
+        'www.porndig.com','hentaihorizon.com','www.tiava.com','www.makeuseof.com',
+        'www.accuweather.com','www.meteoblue.com','meteofor.ro','www.bleepingcomputer.com',
+        'ziare.com','www.biziday.ro','newsweek.ro','www.ziuanews.ro',
+        'www.capital.ro','www.e-politic.ro','video.mediafax.ro',
+        'www.xda-developers.com','orchard.tomathouse.com','www.emag.ro',
+        'www.marcoser.ro','www.libertatea.ro','ipinfo.io','2ip.io',
+        'ipmeu.ro','checkip.me','ipaddress.to','whatsmyip.net','windows101tricks.com',
+        'myip-address.com','whatismyip.live','www.virustotal.com',
+        'github.com','proton.me', 'proton.com','www.pewresearch.org',
+        'breezevpn.com','www.bangkokpost.com','ublockdns.com','www.imdb.com',
+        'pornone.com','www.best-hentai-games.com','www.comdotgame.com',
+        'basilica.ro','ro.yourdoll.com','www.pornhub.com','wallpapers.com',
+        'www.pornhubpremium.com','www.joom.com','ro.urdolls.com','cinemap.ro',
+        'www.okazii.ro','www.shopmania.ro', 'www.sexshop-berceni.ro','www.firefox.com',
+        'zooporn.us.com','animalzooporn.rocks','analbestialitysex.com','www.instagram.com',
+        'dogzoofiliatube.fun','www.bilibili.tv','weawow.com','www.primevideo.com',
+        'hentaigames.app','www.ero-labs.com','hentakugames.com','animefire.com',
+        'noai.duckduckgo.com','duckduckgo.com','eroga.me','vnpocket.com','www.profm.ro',
+        'steamygamer.com','erogames.to','moeload.com','steam250.com','www.crunchyroll.com',
+        'hentakugames.net','www.h-suki.com','www.frianime.com','www.frianime1.com','anirip.ro',
+        'animecorner.me','geeki.ro', 'fortareata-otaku.moe','www.britannica.com',
+        'subs.ro','www.themoviedb.org','film-bun.ro','www.filmnow.ro','www.music-channel.ro',
+        'rainbow-love.ro','blogul-lui-atanase.ro','taramul-asiei.ro','youku.tv',
+        'pe-urmele-dragonului.com','povesti-din-istanbul.ro','anime-nexus.io','www.jpopcharts.com',
+        'www.rapid7.com','www.passfab.com', 'www.webnots.com','www.beachatlas.com','rudefly.com',
         'hentaisea.com','anihentai.com','eshentai.tv','www.eporner.com','xanimu.com','www.boafoda.com',
     ];
 
     const MODE_3_HOSTS = [
-        'www.libertatea.ro', 'www.allergyzen.ro', 'www.polti.ro',
-        'www.patulmeu.ro', 'www.agrinin.ro', 'www.plaiurimioritice.ro',
-        'www.academia.edu', 'www.cel.ro', 'adblocktester.pages.dev'
+        'www.libertatea.ro','www.allergyzen.ro','www.polti.ro',
+        'www.patulmeu.ro','www.agrinin.ro','www.plaiurimioritice.ro',
+        'www.academia.edu','www.cel.ro','adblocktester.pages.dev'
     ];
 
     const MODE_4_HOSTS = [
-        'stiripesurse.ro', 'www.stiripesurse.ro', 'blogul-lui-gian.ro',
-        'superadblocktest.com', 'getblocktest.com', 'manga-kids.com',
-        'impervert.com', 'erogames.com', 'mopoga.com',
-        'www.desktophut.com', 'duck.ai', 'www.digionline.ro'
+        'stiripesurse.ro','www.stiripesurse.ro','blogul-lui-gian.ro',
+        'superadblocktest.com','getblocktest.com','manga-kids.com',
+        'impervert.com','erogames.com','mopoga.com',
+        'www.desktophut.com','duck.ai','www.digionline.ro'
     ];
 
     const isMode6 = matchesHost(MODE_6_HOSTS);

@@ -1,0 +1,248 @@
+// ==UserScript==
+// @name         Colorizare automată imagini după cuvinte-cheie
+// @namespace    local.keyword-image-colorizer
+// @version      1.0.0
+// @description  Recolorează automat imaginile după cuvintele-cheie din imagine și din contextul paginii.
+// @match        *://*/*
+// @run-at       document-idle
+// @grant        none
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  /*
+   * Regulile sunt verificate în ordine.
+   * Categoria Anime are prioritate față de toate celelalte:
+   * dacă imaginea se potrivește și cu Anime, va fi roz.
+   */
+  const RULES = [
+    {
+      name: 'Anime — Roz, prioritate maximă',
+      color: '#ec4899',
+      words: [
+        'anime', 'anime-uri', 'animeuri', 'otaku', 'akihabara', 'loli'
+      ]
+    },
+    {
+      name: 'K-pop / Coreea — Mov',
+      color: '#8b5cf6',
+      words: [
+        'k-pop', 'kpop', 'k-drama', 'kdrama', 'coreea de sud',
+        'south korea', 'korean'
+      ]
+    },
+    {
+      name: 'Manele / Trap — Verde',
+      color: '#22c55e',
+      words: [
+        'manele', 'manea', 'tigani', 'țigani', 'romi', 'trap'
+      ]
+    },
+    {
+      name: 'Dubstep / Sport / Acțiune — Roșu',
+      color: '#ef4444',
+      words: [
+        'dubstep', 'drumstep', 'dnb', 'drum&bass', 'drum and bass',
+        'sport', 'acțiune', 'actiune', 'action'
+      ]
+    },
+    {
+      name: 'Hardcore / Horror — Albastru',
+      color: '#3b82f6',
+      words: [
+        'hardcore', 'horror', 'hardstyle', 'rawstyle'
+      ]
+    },
+    {
+      name: 'România / Muzică populară — Galben',
+      color: '#eab308',
+      words: [
+        'muzica populara', 'muzică populară', 'romania', 'românia',
+        'romana', 'română'
+      ]
+    },
+
+    // Adaugă categorii noi aici, de exemplu:
+    // {
+    //   name: 'Natură — Portocaliu',
+    //   color: '#f97316',
+    //   words: ['natură', 'natura', 'wildlife']
+    // }
+  ];
+
+  const IMAGE_SELECTOR = 'img';
+  const FILTER_PREFIX = 'tm-keyword-color-filter-';
+  const COLORED_CLASS = 'tm-keyword-colored-image';
+
+  const style = document.createElement('style');
+  style.textContent = `
+    img.${COLORED_CLASS} {
+      filter: var(--tm-keyword-image-filter) !important;
+    }
+  `;
+  (document.head || document.documentElement).appendChild(style);
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+
+  const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+  svg.appendChild(defs);
+
+  const filterIds = new Map();
+
+  function hexToRgb(hex) {
+    const value = hex.replace('#', '');
+    return {
+      r: parseInt(value.slice(0, 2), 16) / 255,
+      g: parseInt(value.slice(2, 4), 16) / 255,
+      b: parseInt(value.slice(4, 6), 16) / 255
+    };
+  }
+
+  function getFilterId(color) {
+    if (filterIds.has(color)) return filterIds.get(color);
+
+    const id = FILTER_PREFIX + color.replace('#', '');
+    const rgb = hexToRgb(color);
+
+    const filter = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
+    filter.id = id;
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+
+    const matrix = document.createElementNS('http://www.w3.org/2000/svg', 'feColorMatrix');
+    matrix.setAttribute('type', 'matrix');
+    matrix.setAttribute('values', [
+      `0 ${(1 - rgb.r) / 2} ${(1 - rgb.r) / 2} 0 ${rgb.r}`,
+      `0 ${(1 - rgb.g) / 2} ${(1 - rgb.g) / 2} 0 ${rgb.g}`,
+      `0 ${(1 - rgb.b) / 2} ${(1 - rgb.b) / 2} 0 ${rgb.b}`,
+      '0 0 0 1 0'
+    ].join('\n'));
+
+    filter.appendChild(matrix);
+    defs.appendChild(filter);
+    filterIds.set(color, id);
+    return id;
+  }
+
+  function normalize(text) {
+    return String(text || '')
+      .toLocaleLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function getImageContext(img) {
+    const parts = [
+      img.getAttribute('alt'),
+      img.getAttribute('title'),
+      img.getAttribute('aria-label'),
+      img.getAttribute('src'),
+      img.getAttribute('srcset'),
+      img.getAttribute('data-src'),
+      img.getAttribute('data-original'),
+      img.getAttribute('class'),
+      img.id
+    ];
+
+    // Include text and metadata from the image's nearby container,
+    // such as a search-result card or figure caption.
+    let node = img.parentElement;
+    for (let depth = 0; node && depth < 3; depth++, node = node.parentElement) {
+      parts.push(
+        node.getAttribute('aria-label'),
+        node.getAttribute('title'),
+        node.getAttribute('class'),
+        node.innerText
+      );
+    }
+
+    return normalize(parts.filter(Boolean).join(' '));
+  }
+
+  function matchesWord(context, word) {
+    const needle = normalize(word);
+    if (!needle) return false;
+
+    // Substring matching supports punctuation and variations in image text.
+    return context.includes(needle);
+  }
+
+  function getMatchingRule(context) {
+    for (const rule of RULES) {
+      if (rule.words.some(word => matchesWord(context, word))) {
+        return rule;
+      }
+    }
+    return null;
+  }
+
+  function colorize(img) {
+    if (!(img instanceof HTMLImageElement)) return;
+
+    const rule = getMatchingRule(getImageContext(img));
+
+    if (!rule) {
+      img.classList.remove(COLORED_CLASS);
+      img.style.removeProperty('--tm-keyword-image-filter');
+      img.removeAttribute('data-tm-keyword-color');
+      return;
+    }
+
+    const filterId = getFilterId(rule.color);
+    img.style.setProperty('--tm-keyword-image-filter', `url("#${filterId}")`);
+    img.dataset.tmKeywordColor = rule.name;
+    img.classList.add(COLORED_CLASS);
+  }
+
+  function scan(root = document) {
+    if (root instanceof HTMLImageElement) colorize(root);
+    root.querySelectorAll?.(IMAGE_SELECTOR).forEach(colorize);
+  }
+
+  function start() {
+    (document.body || document.documentElement).appendChild(svg);
+    scan();
+
+    let timer;
+    const observer = new MutationObserver(records => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        for (const record of records) {
+          if (record.target instanceof HTMLImageElement) {
+            colorize(record.target);
+          }
+
+          record.addedNodes.forEach(node => {
+            if (node.nodeType === Node.ELEMENT_NODE) scan(node);
+          });
+
+          // Recheck images when nearby captions, labels, or result text change.
+          if (record.type === 'characterData' || record.type === 'childList') {
+            const parent = record.target.parentElement;
+            if (parent) {
+              const nearby = parent.querySelectorAll?.(IMAGE_SELECTOR);
+              nearby?.forEach(colorize);
+            }
+          }
+        }
+      }, 100);
+    });
+
+    observer.observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: [
+        'alt', 'title', 'aria-label', 'src', 'srcset',
+        'data-src', 'data-original', 'class'
+      ]
+    });
+  }
+
+  start();
+})();

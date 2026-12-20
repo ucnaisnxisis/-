@@ -1,0 +1,466 @@
+// ==UserScript==
+// @name         YouTube – subtitrări română + dialog Kids
+// @namespace    local.youtube.tools
+// @version      2.0
+// @description  Activează subtitrările și încearcă traducerea automată în română; gestionează dialoguri Kids pe desktop.
+// @match        https://www.youtube.com/*
+// @match        https://m.youtube.com/*
+// @grant        none
+// @run-at       document-idle
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const DEBUG = false;
+  const MENU_TIMEOUT_MS = 9000;
+  const POLL_MS = 300;
+  const MAX_VIDEO_ATTEMPTS = 3;
+  const RETRY_DELAYS_MS = [1800, 4000, 8000];
+
+  const successfulVideos = new Set();
+  const attemptsByVideo = new Map();
+  let runningVideoId = null;
+  let scheduledVideoId = null;
+
+  const log = (...args) => {
+    if (DEBUG) console.log('[YT RO]', ...args);
+  };
+
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  function videoId() {
+    try {
+      return new URL(location.href).searchParams.get('v') || location.pathname;
+    } catch {
+      return location.pathname;
+    }
+  }
+
+  function isVisible(el) {
+    if (!el) return false;
+
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+
+    return rect.width > 0 &&
+      rect.height > 0 &&
+      style.display !== 'none' &&
+      style.visibility !== 'hidden' &&
+      style.opacity !== '0';
+  }
+
+  function normalize(text) {
+    return String(text || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function textOf(el) {
+    return [
+      el?.innerText,
+      el?.textContent,
+      el?.getAttribute?.('aria-label'),
+      el?.getAttribute?.('title')
+    ].filter(Boolean).join(' ').trim().toLowerCase();
+  }
+
+  function click(el) {
+    if (!el || !isVisible(el)) return false;
+
+    try {
+      el.click();
+      return true;
+    } catch (e) {
+      log('Click nereușit:', e);
+      return false;
+    }
+  }
+
+  function findSettingsButton() {
+    return document.querySelector(
+      '.ytp-settings-button, button[aria-label*="Settings"], ' +
+      'button[aria-label*="Setări"], button[aria-label*="setari"]'
+    );
+  }
+
+  function findCaptionsButton() {
+    return document.querySelector(
+      '.ytp-subtitles-button, ' +
+      'button[aria-label*="Captions"], ' +
+      'button[aria-label*="Subtitles"], ' +
+      'button[aria-label*="Subtitr"], ' +
+      'button.ytp-subtitles-button'
+    );
+  }
+
+  function captionsAreOn() {
+    const button = findCaptionsButton();
+
+    if (button?.getAttribute('aria-pressed') === 'true') return true;
+    if (button?.getAttribute('aria-pressed') === 'false') return false;
+
+    return Boolean(document.querySelector(
+      '.ytp-caption-segment, .ytp-subtitles-text, ' +
+      '.caption-window, .captions-text'
+    ));
+  }
+
+  function sendCaptionShortcut() {
+    // „C” este un întrerupător: se trimite o singură dată.
+    const target = document.querySelector('.html5-video-player') ||
+      document.querySelector('video') ||
+      document;
+
+    target.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'c',
+      code: 'KeyC',
+      keyCode: 67,
+      which: 67,
+      bubbles: true,
+      cancelable: true
+    }));
+
+    target.dispatchEvent(new KeyboardEvent('keyup', {
+      key: 'c',
+      code: 'KeyC',
+      keyCode: 67,
+      which: 67,
+      bubbles: true,
+      cancelable: true
+    }));
+  }
+
+  async function ensureCaptionsOn() {
+    if (captionsAreOn()) {
+      log('Subtitrările sunt deja activate.');
+      return true;
+    }
+
+    const button = findCaptionsButton();
+
+    // Preferă butonul CC: e mai sigur decât o scurtătură simulată.
+    if (button && button.getAttribute('aria-pressed') !== 'true') {
+      click(button);
+      await sleep(900);
+      if (captionsAreOn()) return true;
+    }
+
+    // Fallback: o singură apăsare pe scurtătura „C”.
+    if (!captionsAreOn()) {
+      sendCaptionShortcut();
+      await sleep(900);
+    }
+
+    return captionsAreOn();
+  }
+
+  function findMenuItem(test) {
+    const selectors = [
+      '.ytp-menuitem',
+      '[role="menuitem"]',
+      '[role="option"]',
+      'yt-list-item-view-model'
+    ].join(', ');
+
+    return [...document.querySelectorAll(selectors)]
+      .filter(isVisible)
+      .find(el => test(normalize(textOf(el)))) || null;
+  }
+
+  async function waitFor(find, timeout = MENU_TIMEOUT_MS) {
+    const end = Date.now() + timeout;
+
+    while (Date.now() < end) {
+      const result = find();
+      if (result) return result;
+      await sleep(POLL_MS);
+    }
+
+    return null;
+  }
+
+  function isSubtitlesMenuItem(text) {
+    return text.includes('subtitles') ||
+      text.includes('captions') ||
+      text.includes('subtitr');
+  }
+
+  function isAutoTranslateItem(text) {
+    return text.includes('auto-translate') ||
+      text.includes('auto translate') ||
+      text.includes('translate automatically') ||
+      text.includes('traducere automata') ||
+      text.includes('traduce automat');
+  }
+
+  function isRomanianItem(text) {
+    return text === 'romana' ||
+      text === 'romanian' ||
+      text.startsWith('romana ') ||
+      text.startsWith('romanian ') ||
+      text.includes('romana (') ||
+      text.includes('romanian (');
+  }
+
+  function scrollableAncestor(el) {
+    let node = el?.parentElement;
+
+    while (node && node !== document.body) {
+      const style = getComputedStyle(node);
+
+      if (/(auto|scroll)/.test(style.overflowY) &&
+          node.scrollHeight > node.clientHeight) {
+        return node;
+      }
+
+      node = node.parentElement;
+    }
+
+    return null;
+  }
+
+  async function findRomanianLanguage() {
+    const selectors = [
+      '.ytp-panel-menu .ytp-menuitem',
+      '.ytp-panel .ytp-menuitem',
+      '.ytp-settings-menu .ytp-menuitem',
+      '.ytp-menuitem',
+      '[role="menuitem"]',
+      '[role="option"]',
+      'yt-list-item-view-model'
+    ].join(', ');
+
+    const end = Date.now() + MENU_TIMEOUT_MS;
+
+    while (Date.now() < end) {
+      const items = [...document.querySelectorAll(selectors)]
+        .filter(isVisible);
+
+      const match = items.find(el => isRomanianItem(normalize(textOf(el))));
+      if (match) return match;
+
+      // Derulează lista de limbi, dacă este una derulabilă.
+      const scrollTarget = items.map(scrollableAncestor).find(Boolean);
+
+      if (scrollTarget) {
+        const before = scrollTarget.scrollTop;
+        scrollTarget.scrollTop += Math.max(
+          220,
+          Math.floor(scrollTarget.clientHeight * 0.65)
+        );
+
+        // Dacă a ajuns la capăt, lasă timp pentru actualizarea listei.
+        if (scrollTarget.scrollTop === before) {
+          await sleep(POLL_MS);
+        }
+      }
+
+      await sleep(POLL_MS);
+    }
+
+    return null;
+  }
+
+  async function openSubtitlesMenu() {
+    const settings = findSettingsButton();
+    if (!click(settings)) {
+      log('Nu am găsit butonul Setări.');
+      return false;
+    }
+
+    const subtitles = await waitFor(() =>
+      findMenuItem(isSubtitlesMenuItem)
+    );
+
+    if (!click(subtitles)) {
+      log('Nu am găsit opțiunea Subtitrări.');
+      return false;
+    }
+
+    await sleep(350);
+    return true;
+  }
+
+  async function closeSettingsIfOpen() {
+    const settings = findSettingsButton();
+    if (settings) {
+      click(settings);
+      await sleep(250);
+    }
+  }
+
+  async function applyRomanian() {
+    await ensureCaptionsOn();
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (!(await openSubtitlesMenu())) {
+        await closeSettingsIfOpen();
+        await sleep(500);
+        continue;
+      }
+
+      const autoTranslate = await waitFor(() =>
+        findMenuItem(isAutoTranslateItem)
+      );
+
+      if (!click(autoTranslate)) {
+        log('Nu am găsit opțiunea Traducere automată.');
+        await closeSettingsIfOpen();
+        await sleep(500);
+        continue;
+      }
+
+      // Meniul de limbi poate apărea cu întârziere.
+      await sleep(500);
+
+      const language = await findRomanianLanguage();
+
+      if (click(language)) {
+        await sleep(1000);
+        await closeSettingsIfOpen();
+
+        // Verifică dacă YouTube a păstrat subtitrările active.
+        if (!captionsAreOn()) {
+          const cc = findCaptionsButton();
+          if (cc && cc.getAttribute('aria-pressed') !== 'true') {
+            click(cc);
+            await sleep(600);
+          }
+        }
+
+        log('Am selectat româna pentru traducerea automată.');
+        return true;
+      }
+
+      log('Nu am găsit româna în lista de limbi.');
+      await closeSettingsIfOpen();
+      await sleep(600);
+    }
+
+    return false;
+  }
+
+  async function runForCurrentVideo() {
+    const id = videoId();
+
+    if (!id || runningVideoId === id || successfulVideos.has(id)) return;
+
+    const attempts = attemptsByVideo.get(id) || 0;
+    if (attempts >= MAX_VIDEO_ATTEMPTS) {
+      log('Am epuizat reîncercările pentru videoclipul:', id);
+      return;
+    }
+
+    runningVideoId = id;
+    attemptsByVideo.set(id, attempts + 1);
+
+    try {
+      await sleep(1200);
+
+      // Dacă navigarea a schimbat videoclipul între timp, nu continua pe cel vechi.
+      if (id !== videoId()) return;
+
+      const success = await applyRomanian();
+
+      if (success) {
+        successfulVideos.add(id);
+        attemptsByVideo.delete(id);
+        log('Setarea pentru acest videoclip a reușit.');
+        return;
+      }
+
+      log(`Încercarea ${attempts + 1} nu a reușit pentru:`, id);
+
+      if (attempts + 1 < MAX_VIDEO_ATTEMPTS) {
+        const delay = RETRY_DELAYS_MS[attempts] || 8000;
+
+        if (scheduledVideoId !== id) {
+          scheduledVideoId = id;
+
+          setTimeout(() => {
+            if (scheduledVideoId === id) scheduledVideoId = null;
+            if (id === videoId()) runForCurrentVideo();
+          }, delay);
+        }
+      }
+    } catch (e) {
+      log('Eroare:', e);
+    } finally {
+      if (runningVideoId === id) runningVideoId = null;
+    }
+  }
+
+  function scheduleCurrentVideo() {
+    setTimeout(runForCurrentVideo, 1200);
+  }
+
+  // Detectează schimbarea videoclipului în navigarea YouTube fără reîncărcare.
+  for (const method of ['pushState', 'replaceState']) {
+    const original = history[method];
+
+    history[method] = function (...args) {
+      const result = original.apply(this, args);
+      scheduleCurrentVideo();
+      return result;
+    };
+  }
+
+  window.addEventListener('popstate', scheduleCurrentVideo);
+  window.addEventListener('yt-navigate-finish', scheduleCurrentVideo);
+  document.addEventListener('yt-page-data-updated', scheduleCurrentVideo);
+  setTimeout(runForCurrentVideo, 1800);
+
+  // Gestionarea dialogului Kids pe desktop.
+  function isDesktop() {
+    const mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+    return location.hostname !== 'm.youtube.com' &&
+      !mobileUA &&
+      window.matchMedia('(min-width: 768px)').matches;
+  }
+
+  function handleKidsDialog() {
+    if (!isDesktop()) return;
+
+    const dialogs = document.querySelectorAll(
+      'tp-yt-paper-dialog.ytd-popup-container, [role="dialog"]'
+    );
+
+    const acceptedText =
+      /\b(ok|okay|got it|continue|close|dismiss|inchide|am inteles|continua)\b/i;
+
+    for (const dialog of dialogs) {
+      if (!isVisible(dialog)) continue;
+
+      const buttons = [...dialog.querySelectorAll(
+        'button, [role="button"], tp-yt-paper-button'
+      )].filter(isVisible);
+
+      const target = buttons.find(el => acceptedText.test(textOf(el)));
+
+      if (target) {
+        click(target);
+        log('Am apăsat butonul de confirmare din dialog.');
+        return;
+      }
+    }
+  }
+
+  let dialogTimer;
+
+  new MutationObserver(() => {
+    clearTimeout(dialogTimer);
+    dialogTimer = setTimeout(handleKidsDialog, 250);
+  }).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['style', 'class', 'hidden']
+  });
+
+  window.addEventListener('resize', handleKidsDialog);
+})();

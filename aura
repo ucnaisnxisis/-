@@ -1,0 +1,535 @@
+// ==UserScript==
+// @name         Colorizare imagini pe benzi după cuvinte-cheie și caractere
+// @namespace    local.keyword-image-colorizer
+// @version      9.1.1
+// @description  Colorează imaginile pe benzi după cuvinte-cheie și caractere detectate automat.
+// @match        *://*/*
+// @run-at       document-idle
+// @grant        none
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const IMAGE_SELECTOR = 'img';
+  const FILTER_PREFIX = 'tm-keyword-color-filter-';
+  const WRAPPER_MARKER = 'data-tm-keyword-wrapper';
+  const OVERLAY_MARKER = 'data-tm-keyword-overlay';
+  const MAX_COLORS = 3;
+
+  const RULES = [
+    {
+      name: 'Manele / Trap — Verde',
+      color: '#22c55e',
+      words: [
+        'manele', 'manea', 'trap', 'smecher', 'prank', 'urination',
+        'bere', 'hetero', 'NPC', 'fascism', 'fascismul',
+        'Capitalismul', 'Capitalism', 'Trump', 'Vladimir Putin',
+        'Kim Jon Hun', 'George Simion', 'Sosoaca', 'Extrema Dreapta',
+        'extremei drepte', 'extremismul de dreapta', 'Nazism', 'Nazy',
+        'Nazismul', 'bitch', 'sexy', 'reclame', 'reclamele', 'ads',
+        'advertising', 'adware', 'bank', 'heteronormativity',
+        'heteronormativ', 'heteronormativitate', 'football', 'farse',
+        'prank-uri', 'Google', 'Microsoft', 'scuipat', 'saliva', 'muci',
+        'mucii', 'mucoasa', 'intestin subtire', 'treaba mica', 'pipi',
+        'pisu', 'urina', 'crypto', 'democratie', 'democracy', 'democrat',
+        'democratic', 'mere', 'mar', 'apple', 'apples'
+      ]
+    },
+    {
+      name: 'Hardcore / Horror — Albastru',
+      color: '#3b82f6',
+      words: [
+        'hardcore', 'horror', 'hardstyle', 'rawstyle', 'suicide',
+        'scary', 'scat', 'fece', 'shit', 'poop', 'vore', 'anilingus',
+        'fart', 'wine', 'vinul', 'ass eat', 'ass eating', 'fart eating',
+        'fart eat', 'smell ass', 'smell farts', 'smell fart',
+        'devorating', 'devour', 'caca', 'cacat', 'cacati', 'rahat',
+        'rahati'
+      ]
+    },
+    {
+      name: 'Dubstep / Acțiune — Roșu',
+      color: '#ef4444',
+      words: [
+        'dubstep', 'drumstep', 'dnb', 'drum&bass', 'drum and bass',
+        'anarhism', 'anarhie', 'anarchy', 'sport', 'acțiune',
+        'actiune', 'action', 'anonymous', 'Ubuntu', 'melodic dubstep'
+      ]
+    },
+    {
+      name: 'Chineză — Roșu',
+      color: '#ef4444',
+      words: [
+        'chineză', 'chinezesc', 'chinezească', 'chinese', 'mandarin'
+      ],
+      excludeWhenJapaneseKana: true,
+      autoTest: text =>
+        /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(text)
+    },
+    {
+      name: 'România / Muzică populară — Galben',
+      color: '#eab308',
+      words: [
+        'muzica populara', 'muzică populară', 'romania', 'românia',
+        'romana', 'română'
+      ]
+    },
+    {
+      name: 'Portocaliu',
+      color: '#f97316',
+      words: []
+    },
+    {
+      name: 'Arabă / Turcă / Indiene — Maro',
+      color: '#92400e',
+      words: [
+        'arabă', 'araba', 'arabic', 'turcă', 'turca', 'turkish',
+        'hindi', 'indian', 'indic'
+      ],
+      autoTest: text =>
+        /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/u.test(text) ||
+        /[ğüşöçıİĞÜŞÖÇ]/u.test(text) ||
+        /[\u0900-\u097f\u0980-\u09ff\u0a00-\u0a7f\u0a80-\u0aff\u0b00-\u0b7f\u0b80-\u0bff\u0c00-\u0c7f\u0c80-\u0cff\u0d00-\u0d7f\u0d80-\u0dff]/u.test(text)
+    },
+    {
+      name: 'Alb',
+      color: '#f8fafc',
+      words: []
+    },
+    {
+      name: 'Negru',
+      color: '#111827',
+      words: []
+    },
+    {
+      name: 'Gri',
+      color: '#9ca3af',
+      words: []
+    },
+    {
+      name: 'Turcoaz',
+      color: '#14b8a6',
+      words: []
+    },
+    {
+      name: 'K-pop / Coreea — Mov',
+      color: '#8b5cf6',
+      words: [
+        'k-pop', 'kpop', 'k-drama', 'kdrama', 'coreea de sud',
+        'communism', 'communismul', 'socialism', 'socialismul',
+        'south korea', 'korean', 'Linux'
+      ],
+      autoTest: text =>
+        /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u.test(text)
+    },
+    {
+      name: 'Anime — Roz',
+      color: '#ec4899',
+      words: [
+        'anime', 'anime-uri', 'dakimakura', 'animeuri', 'otaku',
+        'weeboo', 'weeboos', 'weeb', 'akihabara', 'loli', 'j-pop',
+        'anime-sexual', 'animesexual', 'yuri', 'Firefox', 'Ladybird',
+        'Future Bass', '[Future Bass]', 'kawaii', 'sugoi'
+      ],
+      autoTest: (_text, hasJapaneseKana) => hasJapaneseKana
+    }
+  ];
+
+  const assetsByDocument = new WeakMap();
+  const observedRoots = new WeakSet();
+  const pendingImages = new Set();
+  const pendingCards = new Set();
+
+  let flushScheduled = false;
+
+  const YOUTUBE_CARD_SELECTOR = [
+    'yt-lockup-view-model',
+    'ytd-video-renderer',
+    'ytd-rich-item-renderer',
+    'ytd-compact-video-renderer',
+    'ytd-grid-video-renderer',
+    'ytd-playlist-video-renderer',
+    '.ytLockupViewModelHost',
+    '.ytThumbnailViewModelHost',
+    '.ytCollectionThumbnailViewModelHost'
+  ].join(', ');
+
+  function normalize(text) {
+    return String(text || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[\(\)\[\]\{\};,]+/g, ' ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+      .replace(/\s+/g, ' ');
+  }
+
+  function matchesWord(context, word) {
+    const needle = normalize(word);
+
+    if (needle.length <= 2) return false;
+
+    return (` ${context} `).includes(` ${needle} `);
+  }
+
+  function getMatchingRules(context) {
+    const raw = String(context || '');
+    const normalized = normalize(raw);
+    const hasJapaneseKana = /[\u3040-\u30ff]/u.test(raw);
+    const matches = [];
+
+    for (const rule of RULES) {
+      if (rule.excludeWhenJapaneseKana && hasJapaneseKana) continue;
+
+      const keywordMatch = rule.words.some(word =>
+        matchesWord(normalized, word)
+      );
+
+      const automaticMatch = rule.autoTest
+        ? rule.autoTest(raw, hasJapaneseKana)
+        : false;
+
+      if (keywordMatch || automaticMatch) matches.push(rule);
+    }
+
+    return matches;
+  }
+
+  function getYouTubeCard(img) {
+    return img.closest(YOUTUBE_CARD_SELECTOR);
+  }
+
+  function getImageContext(img) {
+    const parts = [
+      img.getAttribute('alt'),
+      img.getAttribute('title'),
+      img.getAttribute('aria-label'),
+      img.getAttribute('src'),
+      img.getAttribute('srcset'),
+      img.getAttribute('data-src'),
+      img.getAttribute('data-original'),
+      img.id
+    ];
+
+    const card = getYouTubeCard(img);
+
+    if (card) {
+      parts.push(card.innerText, card.getAttribute('aria-label'));
+    } else {
+      let node = img.parentElement;
+
+      for (let depth = 0; node && depth < 3; depth++, node = node.parentElement) {
+        if (node.hasAttribute?.(WRAPPER_MARKER)) continue;
+
+        parts.push(
+          node.getAttribute('aria-label'),
+          node.getAttribute('title'),
+          node.innerText
+        );
+      }
+    }
+
+    return parts.filter(Boolean).join(' ');
+  }
+
+  function getAssets(doc) {
+    let assets = assetsByDocument.get(doc);
+    if (assets) return assets;
+
+    const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+
+    const defs = doc.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    svg.appendChild(defs);
+    (doc.body || doc.documentElement).appendChild(svg);
+
+    assets = { doc, defs, filters: new Map() };
+    assetsByDocument.set(doc, assets);
+    return assets;
+  }
+
+  function hexToRgb(hex) {
+    const value = hex.replace('#', '');
+    return {
+      r: parseInt(value.slice(0, 2), 16) / 255,
+      g: parseInt(value.slice(2, 4), 16) / 255,
+      b: parseInt(value.slice(4, 6), 16) / 255
+    };
+  }
+
+  function getFilterId(doc, color) {
+    const assets = getAssets(doc);
+
+    if (assets.filters.has(color)) {
+      return assets.filters.get(color);
+    }
+
+    const id = FILTER_PREFIX + color.replace('#', '');
+    const rgb = hexToRgb(color);
+    const filter = doc.createElementNS('http://www.w3.org/2000/svg', 'filter');
+
+    filter.id = id;
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+
+    const matrix = doc.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'feColorMatrix'
+    );
+
+    matrix.setAttribute('type', 'matrix');
+    matrix.setAttribute('values', [
+      `0 ${(1 - rgb.r) / 2} ${(1 - rgb.r) / 2} 0 ${rgb.r}`,
+      `0 ${(1 - rgb.g) / 2} ${(1 - rgb.g) / 2} 0 ${rgb.g}`,
+      `0 ${(1 - rgb.b) / 2} ${(1 - rgb.b) / 2} 0 ${rgb.b}`,
+      '0 0 0 1 0'
+    ].join('\n'));
+
+    filter.appendChild(matrix);
+    assets.defs.appendChild(filter);
+    assets.filters.set(color, id);
+
+    return id;
+  }
+
+  function findWrapper(img) {
+    const parent = img.parentElement;
+    return parent?.hasAttribute(WRAPPER_MARKER) ? parent : null;
+  }
+
+  function unwrapImage(img) {
+    const wrapper = findWrapper(img);
+
+    if (!wrapper) {
+      img.removeAttribute('data-tm-keyword-colors');
+      return;
+    }
+
+    const parent = wrapper.parentNode;
+    if (!parent) return;
+
+    const savedVisibility = wrapper.dataset.tmSavedVisibility;
+    img.style.visibility = savedVisibility || '';
+    parent.insertBefore(img, wrapper);
+    wrapper.remove();
+    img.removeAttribute('data-tm-keyword-colors');
+  }
+
+  function createWrapper(img) {
+    const doc = img.ownerDocument;
+    const computed = doc.defaultView.getComputedStyle(img);
+    const wrapper = doc.createElement('span');
+
+    wrapper.setAttribute(WRAPPER_MARKER, '');
+    wrapper.dataset.tmSavedVisibility = img.style.visibility || '';
+    wrapper.style.cssText = [
+      'position:relative',
+      'display:inline-block',
+      'vertical-align:' + computed.verticalAlign,
+      'line-height:0',
+      'max-width:100%'
+    ].join(';');
+
+    img.parentNode.insertBefore(wrapper, img);
+    wrapper.appendChild(img);
+    img.style.visibility = 'hidden';
+
+    return wrapper;
+  }
+
+  function updateOverlays(img, matches) {
+    const doc = img.ownerDocument;
+    const wrapper = findWrapper(img) || createWrapper(img);
+    const computed = doc.defaultView.getComputedStyle(img);
+
+    wrapper.querySelectorAll(`[${OVERLAY_MARKER}]`).forEach(node => node.remove());
+
+    matches.forEach((rule, index) => {
+      const overlay = doc.createElement('img');
+      const source = img.currentSrc || img.src;
+
+      overlay.setAttribute(OVERLAY_MARKER, '');
+      overlay.setAttribute('aria-hidden', 'true');
+      overlay.alt = '';
+      overlay.src = source;
+
+      const start = (index / matches.length) * 100;
+      const end = ((index + 1) / matches.length) * 100;
+      const rightInset = 100 - end;
+
+      overlay.style.cssText = [
+        'position:absolute',
+        'inset:0',
+        'width:100%',
+        'height:100%',
+        'max-width:none',
+        'margin:0',
+        'padding:0',
+        'border:0',
+        'pointer-events:none',
+        'object-fit:' + computed.objectFit,
+        'object-position:' + computed.objectPosition,
+        'border-radius:' + computed.borderRadius,
+        'clip-path:inset(0 ' + rightInset + '% 0 ' + start + '%)',
+        '-webkit-clip-path:inset(0 ' + rightInset + '% 0 ' + start + '%)',
+        'filter:url("#' + getFilterId(doc, rule.color) + '")'
+      ].join(';');
+
+      wrapper.appendChild(overlay);
+    });
+
+    img.dataset.tmKeywordColors = matches.map(rule => rule.name).join(', ');
+  }
+
+  function colorize(img) {
+    if (!(img instanceof HTMLImageElement)) return;
+
+    const matches = getMatchingRules(getImageContext(img));
+
+    if (matches.length === 0 || matches.length > MAX_COLORS) {
+      unwrapImage(img);
+      return;
+    }
+
+    updateOverlays(img, matches);
+  }
+
+  function scheduleFlush() {
+    if (flushScheduled) return;
+    flushScheduled = true;
+
+    setTimeout(() => {
+      flushScheduled = false;
+
+      const images = new Set(pendingImages);
+      pendingImages.clear();
+
+      for (const card of pendingCards) {
+        card.querySelectorAll(IMAGE_SELECTOR).forEach(img => images.add(img));
+      }
+      pendingCards.clear();
+
+      images.forEach(colorize);
+    }, 100);
+  }
+
+  function queueImage(img) {
+    if (!(img instanceof HTMLImageElement)) return;
+    if (img.hasAttribute(OVERLAY_MARKER)) return;
+
+    pendingImages.add(img);
+    scheduleFlush();
+  }
+
+  function queueCard(card) {
+    if (!(card instanceof Element)) return;
+
+    pendingCards.add(card);
+    scheduleFlush();
+  }
+
+  function scanAddedNode(node) {
+    if (!(node instanceof Element)) return;
+
+    if (node.hasAttribute(WRAPPER_MARKER) || node.hasAttribute(OVERLAY_MARKER)) {
+      return;
+    }
+
+    if (node instanceof HTMLImageElement) queueImage(node);
+
+    node.querySelectorAll(IMAGE_SELECTOR).forEach(queueImage);
+  }
+
+  function getRelevantContainer(target) {
+    if (!(target instanceof Element)) return null;
+
+    return target.closest(YOUTUBE_CARD_SELECTOR) || target.closest('figure, a');
+  }
+
+  function observeRoot(root) {
+    if (!root || observedRoots.has(root)) return;
+    observedRoots.add(root);
+
+    const observer = new MutationObserver(records => {
+      for (const record of records) {
+        if (record.type === 'attributes') {
+          if (record.target instanceof HTMLImageElement) {
+            queueImage(record.target);
+          } else {
+            const card = record.target.closest?.(YOUTUBE_CARD_SELECTOR);
+            if (card) queueCard(card);
+          }
+          continue;
+        }
+
+        if (record.type === 'characterData') {
+          const container = getRelevantContainer(record.target.parentElement);
+          if (container) queueCard(container);
+          continue;
+        }
+
+        if (record.type === 'childList') {
+          const target = record.target instanceof Element
+            ? record.target
+            : record.target.parentElement;
+
+          // Schimbările din wrapper sunt produse de propriile overlay-uri.
+          // Le ignorăm pentru a evita procesarea repetată, fără a elimina culorile.
+          if (target?.closest?.(`[${WRAPPER_MARKER}]`)) continue;
+
+          record.addedNodes.forEach(scanAddedNode);
+
+          const container = getRelevantContainer(target);
+          if (container) queueCard(container);
+
+          continue;
+        }
+      }
+    });
+
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: [
+        'alt', 'title', 'aria-label', 'src', 'srcset',
+        'data-src', 'data-original'
+      ]
+    });
+  }
+
+  function scanRoot(root) {
+    if (!root) return;
+
+    observeRoot(root);
+    root.querySelectorAll?.(IMAGE_SELECTOR).forEach(queueImage);
+  }
+
+  function start() {
+    scanRoot(document);
+
+    const discoverObserver = new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue;
+
+          if (node.shadowRoot) scanRoot(node.shadowRoot);
+
+          node.querySelectorAll('*').forEach(element => {
+            if (element.shadowRoot) scanRoot(element.shadowRoot);
+          });
+        }
+      }
+    });
+
+    discoverObserver.observe(document.documentElement, {
+      subtree: true,
+      childList: true
+    });
+  }
+
+  start();
+})();

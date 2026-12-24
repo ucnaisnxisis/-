@@ -4,6 +4,10 @@
 ! Caution: You can use this for Adblockers, but is not recommended. Only for Pi-hole/Rasspberry-pi.
 ! Info: Personal use, non-comercial, no-copyright claim, individual. Limit 1,99 MB rules, github.
 
+peytonepre.com
+cloudfront.net
+cloudatacdn.com
+imgds.net
 assets.guim.co.uk
 bea4.v.fwmrm.net
 2975c.v.fwmrm.net
@@ -327,7 +331,6 @@ adblockanalytics.com
 adsserver.adblockanalytics.com
 www.adblockanalytics.com
 ajax.googleapis.com
-bootstrapcdn.com
 maxcdn.bootstrapcdn.com
 cdn.popfeed.com
 .stripe.com

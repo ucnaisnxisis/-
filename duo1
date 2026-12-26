@@ -83,6 +83,24 @@ weawow.com##[href="/i/privacy"]
 m.olx.ro##.css-1q3ki2o
 adevarul.ro##li.svelte-y474w7.mainItem:nth-of-type(16)
 adevarul.ro##li.svelte-y474w7.mainItem:nth-of-type(15)
+www.sigstick.com##.gap-3.flex-col.flex.p-4.shadow-lg.bg-white.sm\:border.sm\:rounded-2xl.sm\:max-w-sm.sm\:w-\[calc\(100\%-2rem\)\].sm\:bottom-4.sm\:right-4.sm\:left-auto.sm\:inset-x-auto.border-gray-200.border-t.rounded-none.w-full.bottom-0.inset-x-0.z-\[100\].fixed
+essential-japan.com##.google-mobile-card
+essential-japan.com##[href="https://www.buymeacoffee.com/essentialjapan"]
+essential-japan.com##.googlepref-container
+bsky.app##div.r-12vffkv.css-g5y9jx:nth-of-type(2) > .r-12vffkv.css-g5y9jxgiphy.com##.pr-2.pt-2.justify-end.items-start.size-11.flex.right-0.top-0.absolute.pointer-events-auto.text-inherit.text-left.p-0.bg-transparent.border-0.cursor-pointer
+giphy.com##.max-\[389px\]\:\[\&\>a\]\:px-2.max-\[389px\]\:\[\&\>a\]\:min-w-\[90px\]
+giphy.com##.focus-visible\:outline-giphyWhite.focus-visible\:outline-offset-4.focus-visible\:outline-2.rounded-sm.hover\:text-giphyWhite.items-center.cursor-pointer.min-h-8.inline-flex
+giphy.com##li.motion-safe\:\[animation-delay\:calc\(var\(--menu-row\)\*28ms_\+_40ms\)\].motion-safe\:animate-mobile-menu-item-in:nth-of-type(2)
+giphy.com##.focus-visible\:outline-giphyWhite.focus-visible\:outline-offset-4.focus-visible\:outline-2.shadow-lg.text-white.font-bold.leading-5.rounded-full.justify-center.items-center.shrink-0.inline-flex.text-\[15px\].px-4.to-giphyPurple.from-giphyIndigo.bg-linear-to-r.min-w-25.h-11
+japangayguide.com##.e-child.e-con.e-flex.e-con-full.elementor-element-eb42dda.elementor-element
+japangayguide.com##[href="https://japangayguide.com/ja/privacy-policy/"]
+soranews24.com###colophon
+soranews24.com##.social-follow
+codomo.eu##button.text-sm.px-4.h-9.hover\:bg-\[\#243717\].text-\[var\(--color-brand-primary-foreground\)\].bg-\[var\(--color-brand-primary\)\].disabled\:opacity-50.disabled\:pointer-events-none.focus-visible\:ring-offset-2.focus-visible\:ring-\[var\(--color-ring\)\].focus-visible\:ring-2.focus-visible\:outline-none.transition-colors.font-heading.font-extrabold.rounded-xl.whitespace-nowrap.gap-2.justify-center.items-center.inline-flex:nth-of-type(3)
+codomo.eu##.gap-3\.5.items-start.flex
+codomo.eu##.lg\:items-center.lg\:flex-row.gap-4.flex-col.flex
+codomo.eu##div.gap-\[31px\].flex-col.min-w-0.flex:nth-of-type(3) > .\[overflow-wrap\:anywhere\].leading-\[1\.1\].font-semibold.text-\[16px\].gap-\[17px\].flex-col.flex > li:nth-of-type(2)kodomo-edu.com##.sns-nav
+kodomo-edu.com##.i18n-en.nav-list > li:nth-of-type(11)
 prnews.io###wi-footer
 anuntat.ro##.fv-nav
 anuntat.ro##.items-center.justify-between.md\:flex-row.flex-col.flex.pt-8.mt-8.border-gray-800.border-t

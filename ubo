@@ -1,0 +1,525 @@
+// ==UserScript==
+// @name         Mobile DOM Inspector
+// @namespace    local.mobile-devtool
+// @version      2.1
+// @description  Inspector DOM tactil cu filtre uBlock Origin
+// @match        *://*/*
+// @run-at       document-idle
+// @grant        GM_setClipboard
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const ID = 'mobile-dom-inspector';
+  const STYLE_ID = 'mobile-dom-inspector-style';
+  const LONG_PRESS_MS = 1000;
+
+  document.getElementById(ID)?.remove();
+  document.getElementById(STYLE_ID)?.remove();
+
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    #${ID} {
+      position: fixed;
+      z-index: 2147483647;
+      top: 12px;
+      right: 10px;
+      width: min(320px, calc(100vw - 20px));
+      box-sizing: border-box;
+      padding: 10px;
+      background: #17191d;
+      color: #f4f4f4;
+      border: 1px solid #777;
+      border-radius: 10px;
+      font: 13px/1.4 sans-serif;
+      box-shadow: 0 3px 14px #0008;
+      touch-action: auto;
+    }
+
+    #${ID} [data-drag-handle] {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 32px;
+      user-select: none;
+    }
+
+    #${ID} [data-drag-handle] span {
+      color: #bbb;
+      font-size: 11px;
+    }
+
+    #${ID} button {
+      margin: 3px;
+      min-width: 40px;
+      min-height: 40px;
+      padding: 8px;
+      color: white;
+      background: #343941;
+      border: 1px solid #777;
+      border-radius: 6px;
+      touch-action: manipulation;
+    }
+
+    #${ID} pre {
+      max-height: 160px;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      margin: 6px 0;
+    }
+  `;
+
+  document.documentElement.appendChild(style);
+
+  const panel = document.createElement('div');
+  panel.id = ID;
+  panel.innerHTML = `
+    <div data-drag-handle>
+      <strong>Mobile DOM Inspector</strong>
+      <span>Ține apăsat 1 sec. și trage</span>
+    </div>
+    <div data-panel-content>
+      <button type="button" data-action="resize">*</button>
+      <button type="button" data-action="select">Alege element</button>
+      <button type="button" data-action="next">Următorul sub atingere</button>
+      <button type="button" data-action="copy-html">Copiază HTML</button>
+      <button type="button" data-action="copy-text">Copiază text</button>
+      <button type="button" data-action="ubo">uBO</button>
+      <button type="button" data-action="ubo-universal">uBO*</button>
+      <button type="button" data-action="close">Închide</button>
+      <pre data-info>Atinge „Alege element”, apoi atinge zona dorită din pagină.</pre>
+    </div>
+  `;
+
+  document.documentElement.appendChild(panel);
+
+  const info = panel.querySelector('[data-info]');
+  const selectButton = panel.querySelector('[data-action="select"]');
+
+  let selecting = false;
+  let selected = null;
+  let candidates = [];
+  let candidateIndex = 0;
+  let previousHighlight = null;
+  let press = null;
+  let suppressClick = false;
+  let suppressClickTimer = null;
+  let pageTouchDragging = false;
+
+  const widths = [
+    120, 132, 144, 156, 168, 180, 192, 204,
+    216, 228, 240, 252, 264, 276, 288, 300,
+    312, 320, 340, 360, 380, 400, 420, 440
+  ];
+  let widthIndex = 17;
+
+  function isPanelElement(el) {
+    return el instanceof Element && (el === panel || panel.contains(el));
+  }
+
+  function isSelectable(el) {
+    return el instanceof Element &&
+      el !== document.documentElement &&
+      el !== document.body &&
+      !isPanelElement(el);
+  }
+
+  function restoreHighlight() {
+    if (!previousHighlight) return;
+
+    for (const [property, value, priority] of previousHighlight.styles) {
+      if (value) {
+        previousHighlight.el.style.setProperty(property, value, priority);
+      } else {
+        previousHighlight.el.style.removeProperty(property);
+      }
+    }
+
+    previousHighlight = null;
+  }
+
+  function getPath(el) {
+    const parts = [];
+    let current = el;
+
+    while (current instanceof Element) {
+      let part = current.localName;
+
+      if (current.id) {
+        part += `#${CSS.escape(current.id)}`;
+      } else if (current.parentElement) {
+        const siblings = [...current.parentElement.children]
+          .filter(item => item.localName === current.localName);
+
+        if (siblings.length > 1) {
+          part += `:nth-of-type(${siblings.indexOf(current) + 1})`;
+        }
+      }
+
+      parts.unshift(part);
+
+      const root = current.getRootNode();
+      if (root instanceof ShadowRoot) {
+        parts.unshift('::shadow');
+        current = root.host;
+      } else {
+        current = current.parentElement;
+      }
+    }
+
+    return parts.join(' > ');
+  }
+
+  function inspect(el) {
+    if (!isSelectable(el)) return;
+
+    restoreHighlight();
+    selected = el;
+
+    const styles = ['outline', 'outline-offset'].map(property => [
+      property,
+      el.style.getPropertyValue(property),
+      el.style.getPropertyPriority(property)
+    ]);
+
+    el.style.setProperty('outline', '3px solid #ff3b30', 'important');
+    el.style.setProperty('outline-offset', '2px', 'important');
+    previousHighlight = { el, styles };
+
+    const computed = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    const visible =
+      computed.display !== 'none' &&
+      computed.visibility !== 'hidden' &&
+      Number(computed.opacity) > 0 &&
+      rect.width > 0 &&
+      rect.height > 0;
+
+    info.textContent =
+      `Tag: <${el.localName}>` +
+      (el.id ? `\nID: ${el.id}` : '') +
+      `\nSelector: ${getPath(el)}` +
+      `\nVizibil în pagină: ${visible ? 'da' : 'nu'}` +
+      `\nHTML: ${el.outerHTML.slice(0, 700)}` +
+      (selecting ? '\n\nSelecția este activă.' : '');
+  }
+
+  function deepestHit(root, x, y, depth = 0) {
+    if (!root || depth > 15) return null;
+
+    let hit = null;
+    try {
+      hit = typeof root.elementFromPoint === 'function'
+        ? root.elementFromPoint(x, y)
+        : null;
+    } catch {
+      return null;
+    }
+
+    if (!(hit instanceof Element) || isPanelElement(hit)) return null;
+
+    if (hit.shadowRoot) {
+      const deeper = deepestHit(hit.shadowRoot, x, y, depth + 1);
+      if (deeper) return deeper;
+    }
+
+    return hit;
+  }
+
+  function buildCandidates(x, y) {
+    const result = [];
+    let current = deepestHit(document, x, y);
+
+    while (current instanceof Element) {
+      if (isSelectable(current) && !result.includes(current)) {
+        result.push(current);
+      }
+
+      const root = current.getRootNode();
+      current = root instanceof ShadowRoot ? root.host : current.parentElement;
+    }
+
+    if (!result.length) {
+      try {
+        for (const el of document.elementsFromPoint(x, y)) {
+          if (isSelectable(el) && !result.includes(el)) result.push(el);
+        }
+      } catch {
+        // Nicio metodă alternativă disponibilă.
+      }
+    }
+
+    return result;
+  }
+
+  function selectAtPoint(x, y) {
+    candidates = buildCandidates(x, y);
+    candidateIndex = 0;
+
+    if (!candidates.length) {
+      info.textContent = 'Nu am găsit un element selectabil în zona atinsă.';
+      return;
+    }
+
+    inspect(candidates[0]);
+    info.textContent += `\nElement 1 din ${candidates.length} sub atingere.`;
+  }
+
+  function selectCandidate(index) {
+    if (!candidates.length) {
+      info.textContent = 'Selectează mai întâi o zonă cu elemente.';
+      return;
+    }
+
+    candidateIndex = (index + candidates.length) % candidates.length;
+    inspect(candidates[candidateIndex]);
+    info.textContent += `\nElement ${candidateIndex + 1} din ${candidates.length}.`;
+  }
+
+  function clampPanel() {
+    const rect = panel.getBoundingClientRect();
+    const maxLeft = Math.max(0, window.innerWidth - rect.width);
+    const maxTop = Math.max(0, window.innerHeight - rect.height);
+
+    panel.style.left = `${Math.max(0, Math.min(maxLeft, rect.left))}px`;
+    panel.style.top = `${Math.max(0, Math.min(maxTop, rect.top))}px`;
+    panel.style.right = 'auto';
+  }
+
+  function movePanelTo(x, y) {
+    if (!press) return;
+
+    const rect = panel.getBoundingClientRect();
+    const maxLeft = Math.max(0, window.innerWidth - rect.width);
+    const maxTop = Math.max(0, window.innerHeight - rect.height);
+
+    panel.style.left = `${Math.max(0, Math.min(maxLeft, x - press.offsetX))}px`;
+    panel.style.top = `${Math.max(0, Math.min(maxTop, y - press.offsetY))}px`;
+    panel.style.right = 'auto';
+  }
+
+  function startPress(x, y, target, pointerId = null) {
+    if (target instanceof Element && target.closest(`#${ID} button`)) return;
+
+    const rect = panel.getBoundingClientRect();
+
+    press = {
+      x,
+      y,
+      pointerId,
+      offsetX: x - rect.left,
+      offsetY: y - rect.top,
+      dragging: false,
+      timer: setTimeout(() => {
+        if (!press) return;
+
+        press.dragging = true;
+        pageTouchDragging = !isPanelElement(target);
+        document.documentElement.style.userSelect = 'none';
+
+        info.textContent = 'Mutare activă — mișcă degetul sau mouse-ul.';
+        movePanelTo(press.x, press.y);
+      }, LONG_PRESS_MS)
+    };
+  }
+
+  function finishPress() {
+    if (!press) return;
+
+    clearTimeout(press.timer);
+    const didDrag = press.dragging;
+    press = null;
+    document.documentElement.style.userSelect = '';
+
+    if (didDrag) {
+      suppressClick = true;
+      if (suppressClickTimer) clearTimeout(suppressClickTimer);
+      suppressClickTimer = setTimeout(() => {
+        suppressClick = false;
+      }, 700);
+    }
+
+    pageTouchDragging = false;
+  }
+
+  // Mouse/stylus: pointer events.
+  document.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch') return;
+    if (event.button !== undefined && event.button !== 0) return;
+
+    startPress(event.clientX, event.clientY, event.target, event.pointerId);
+  }, true);
+
+  document.addEventListener('pointermove', event => {
+    if (!press || press.pointerId !== event.pointerId || !press.dragging) return;
+
+    event.preventDefault();
+    press.x = event.clientX;
+    press.y = event.clientY;
+    movePanelTo(event.clientX, event.clientY);
+  }, { capture: true, passive: false });
+
+  document.addEventListener('pointerup', event => {
+    if (press && press.pointerId === event.pointerId) finishPress();
+  }, true);
+
+  document.addEventListener('pointercancel', event => {
+    if (press && press.pointerId === event.pointerId) finishPress();
+  }, true);
+
+  // Android/touch: even if the browser cancels pointer events for scrolling,
+  // this touch handler keeps tracking the long press and moves the panel.
+  document.addEventListener('touchstart', event => {
+    if (event.touches.length !== 1) return;
+
+    const touch = event.touches[0];
+    startPress(touch.clientX, touch.clientY, event.target);
+  }, { capture: true, passive: true });
+
+  document.addEventListener('touchmove', event => {
+    if (!press || event.touches.length !== 1) return;
+
+    const touch = event.touches[0];
+    press.x = touch.clientX;
+    press.y = touch.clientY;
+
+    if (press.dragging) {
+      event.preventDefault();
+      movePanelTo(touch.clientX, touch.clientY);
+    }
+  }, { capture: true, passive: false });
+
+  document.addEventListener('touchend', finishPress, true);
+  document.addEventListener('touchcancel', finishPress, true);
+
+  window.addEventListener('resize', clampPanel);
+
+  document.addEventListener('click', event => {
+    if (suppressClick) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      suppressClick = false;
+      return;
+    }
+
+    if (!selecting || isPanelElement(event.target)) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+
+    selectAtPoint(event.clientX, event.clientY);
+  }, true);
+
+  function textIncludingOpenShadow(root) {
+    const pieces = [];
+
+    function walk(node) {
+      if (!node) return;
+
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (node.nodeValue?.trim()) pieces.push(node.nodeValue.trim());
+        return;
+      }
+
+      if (node.nodeType === Node.ELEMENT_NODE &&
+          ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(node.tagName)) return;
+
+      if (node.shadowRoot) walk(node.shadowRoot);
+      for (const child of node.childNodes || []) walk(child);
+    }
+
+    walk(root);
+    return pieces.join(' ').replace(/[ \t]{2,}/g, ' ').trim();
+  }
+
+  function makeSelector(el) {
+    let selector = el.localName;
+
+    if (el.id) {
+      selector += `#${CSS.escape(el.id)}`;
+    } else if (el.classList.length) {
+      selector += [...el.classList]
+        .map(name => `.${CSS.escape(name)}`)
+        .join('');
+    }
+
+    return selector;
+  }
+
+  function copy(text, message) {
+    try {
+      GM_setClipboard(text, 'text');
+      info.textContent = message;
+    } catch {
+      info.textContent = 'Copierea nu a reușit. Încearcă din nou.';
+    }
+  }
+
+  panel.addEventListener('click', event => {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+
+    const action = button.dataset.action;
+
+    if (action === 'resize') {
+      widthIndex = (widthIndex + 1) % widths.length;
+      panel.style.width = `${Math.min(widths[widthIndex], window.innerWidth - 20)}px`;
+      clampPanel();
+    }
+
+    if (action === 'select') {
+      selecting = !selecting;
+      selectButton.textContent = selecting ? 'Oprește selecția' : 'Alege element';
+      info.textContent = selecting
+        ? 'Selecție activă — atinge elemente. Apasă din nou butonul ca să folosești pagina.'
+        : 'Selecția este oprită.';
+    }
+
+    if (action === 'next') selectCandidate(candidateIndex + 1);
+
+    if (action === 'copy-html') {
+      if (!selected) return void (info.textContent = 'Selectează mai întâi un element.');
+      copy(selected.outerHTML, 'HTML-ul elementului a fost copiat.');
+    }
+
+    if (action === 'copy-text') {
+      if (!selected) return void (info.textContent = 'Selectează mai întâi un element.');
+      const text = textIncludingOpenShadow(selected);
+      if (!text) return void (info.textContent = 'Nu am găsit text accesibil.');
+      copy(text, 'Textul elementului a fost copiat.');
+    }
+
+    if (action === 'ubo' || action === 'ubo-universal') {
+      if (!selected) return void (info.textContent = 'Selectează mai întâi un element.');
+
+      const selector = makeSelector(selected);
+      const rule = action === 'ubo'
+        ? `${location.hostname.replace(/^www\./i, '')}##${selector}`
+        : `##${selector}`;
+
+      copy(rule, `Regula uBO a fost copiată:\n${rule}`);
+    }
+
+    if (action === 'close') {
+      if (press) clearTimeout(press.timer);
+      document.documentElement.style.userSelect = '';
+      restoreHighlight();
+      panel.remove();
+      style.remove();
+    }
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && selecting) {
+      selecting = false;
+      selectButton.textContent = 'Alege element';
+      info.textContent = 'Selecția este oprită.';
+    }
+  });
+})();

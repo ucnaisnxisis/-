@@ -29,6 +29,34 @@ antiadblockcore.com$domain=pahe.ink
 m.youtube.com##.ytSubscribeButtonViewModelHost
 m.youtube.com##span.ytAttributedStringWhiteSpacePreWrap.ytVideoSubtitleViewModelSubstring.ytAttributedStringHost:nth-of-type(2)
 www.reddit.com##.m-0.p-0.list-none
+virustotal.com##span[slot="header"] > div + a[href="https://docs.virustotal.com/reference/overview"]
+virustotal.com##div.tip.hstack.justify-content-center.bg-body-secondary.py-1
+www.virustotal.com##a[href="https://www.virustotal.com/gui/my-apikey"]
+www.virustotal.com##a[href="https://docs.virustotal.com/reference/overview"]
+www.virustotal.com##a[href="https://docs.virustotal.com/docs/how-it-works"]
+www.virustotal.com##a[href="https://cloud.google.com/terms"]
+www.virustotal.com##a[href="https://cloud.google.com/terms/secops/privacy-notice"]
+www.virustotal.com##a:matches-attr(href="https://www.virustotal.com/gui/my-apikey")
+www.virustotal.com##a:matches-attr(href="https://docs.virustotal.com/reference/overview")
+www.virustotal.com##a:matches-attr(href="https://docs.virustotal.com/docs/how-it-works")
+www.virustotal.com##a:matches-attr(href="https://cloud.google.com/terms")
+www.virustotal.com##a:matches-attr(href="https://cloud.google.com/terms/secops/privacy-notice")
+virustotal.com##div.text-center.small.lh-base
+virustotal.com##span.ms-1
+virustotal.com##div.tip:has-text(Want to automate submissions)
+virustotal.com##vt-ui-lateral-drawer
+www.infobuz.ro##.ib-reactions--hero.ib-reactions
+www.infobuz.ro##.ib-reactions--footer.ib-reactions
+www.infobuz.ro##.ib-share-after-tags
+www.infobuz.ro##.ibpf-newsletter
+www.infobuz.ro##.ibpf-follow-col
+www.infobuz.ro##[href="https://www.infobuz.ro/politica-de-confidentialitate/"]
+www.infobuz.ro##[href="https://www.infobuz.ro/publicitate/"]
+www.infobuz.ro##[href="https://www.infobuz.ro/politica-privind-cookie-urile/"]
+www.infobuz.ro##.ibpf-brand-col
+findsio.io##.mui-jj2ztu.MuiStack-root
+www.guru99.com##.g99nl--m1.g99nl
+comunitate.orange.ro##.lia-quilt-column-message-footer-left.lia-quilt-column-left.lia-quilt-column-08.lia-quilt-column
 archive.org##ia-auth-options
 archive.org##.ia-auth-options
 archive.org###ia-auth-options

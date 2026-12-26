@@ -164,20 +164,20 @@
     const MODE_2_HOSTS = [
         'www.xnxx.com','porngameshub.com','itch.io','www.xvideos.com',
         'hanime.tv','hentaihaven.xxx','henvids.com','hentaiocean.com',
-        'e-hentai.org','hanime.red','www.fakku.net','hstream.moe',
-        'hentai2read.com','hentai.guru','www.hentai-foundry.com',
+        'e-hentai.org','hanime.red','www.fakku.net','hstream.moe','www.deviceinfo.me',
+        'hentai2read.com','hentai.guru','www.hentai-foundry.com','www.mlex.com',
         'myanimelist.net','haho.moe','hentai.io','www.porn.com','www.google.com',
         'www.porndig.com','hentaihorizon.com','www.tiava.com','www.makeuseof.com',
         'www.accuweather.com','www.meteoblue.com','meteofor.ro','www.bleepingcomputer.com',
         'ziare.com','www.biziday.ro','newsweek.ro','www.ziuanews.ro',
-        'www.capital.ro','www.e-politic.ro','video.mediafax.ro',
+        'www.capital.ro','www.e-politic.ro','video.mediafax.ro','www.millenium.gg',
         'www.xda-developers.com','orchard.tomathouse.com','www.emag.ro',
-        'www.marcoser.ro','www.libertatea.ro','ipinfo.io','2ip.io','www.mlex.com',
+        'www.marcoser.ro','www.libertatea.ro','ipinfo.io','2ip.io','www.5fructe.ro',
         'ipmeu.ro','checkip.me','ipaddress.to','whatsmyip.net','windows101tricks.com',
-        'myip-address.com','whatismyip.live','www.virustotal.com','www.deviceinfo.me',
-        'github.com','proton.me', 'proton.com','www.pewresearch.org',
+        'myip-address.com','whatismyip.live','www.virustotal.com','amazon.com',
+        'github.com','proton.me', 'proton.com','www.pewresearch.org','bandcamp.com',
         'breezevpn.com','www.bangkokpost.com','ublockdns.com','www.imdb.com',
-        'pornone.com','www.best-hentai-games.com','www.comdotgame.com',
+        'pornone.com','www.best-hentai-games.com','www.comdotgame.com','seventwelvethirty.jp',
         'basilica.ro','ro.yourdoll.com','www.pornhub.com','wallpapers.com',
         'www.pornhubpremium.com','www.joom.com','ro.urdolls.com','cinemap.ro',
         'www.okazii.ro','www.shopmania.ro', 'www.sexshop-berceni.ro','www.firefox.com',
@@ -196,7 +196,7 @@
         'www.gayromania.net','qsociety.ro','www.expedia.com','iasigay.webnode.page','www.suntgay.ro',
         'fr.game-console.org','www.loverslab.com','tumblr.com','de.game-console.org','musthavemods.com',
         'hentaisea.com','anihentai.com','eshentai.tv','www.eporner.com','xanimu.com','www.boafoda.com',
-    ];
+      ];
 
     const MODE_3_HOSTS = [
         'www.libertatea.ro','www.allergyzen.ro','www.polti.ro',

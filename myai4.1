@@ -1,0 +1,978 @@
+// ==UserScript==
+// @name         Local Chat Bot - Lucy/Nyu 2.1
+// @namespace    http://tampermonkey.net/
+// @version      7.3
+// @description  Chat local cu două personaje comutabile: Nyu și Lucy.
+// @author       tester john
+// @match        *://*.google.com/*
+// @match        *://*.bing.com/*
+// @match        *://duckduckgo.com/*
+// @match        *://*.yahoo.com/*
+// @match        *://*.brave.com/*
+// @grant        GM_addStyle
+// ==/UserScript==
+
+(function () {
+    'use strict';
+
+    // --- Host Allowlist ---
+    const ALLOWED_HOSTS = [
+        'www.google.com', 'google.com', 'www.bing.com', 'bing.com',
+        'duckduckgo.com', 'www.duckduckgo.com',
+        'search.yahoo.com', 'www.yahoo.com', 'yahoo.com',
+        'search.brave.com', 'brave.com', 'www.brave.com'
+    ];
+    const ALLOW_SUBDOMAINS = true;
+
+    function isSearchHost() {
+        const host = location.hostname.toLowerCase();
+        if (ALLOWED_HOSTS.includes(host)) return true;
+        if (ALLOW_SUBDOMAINS) {
+            return ALLOWED_HOSTS.some(h => host === h || host.endsWith('.' + h));
+        }
+        return false;
+    }
+
+    if (!isSearchHost()) return;
+
+    // --- State ---
+    let q1Mode = false;
+    let activeCharacter = 'nyu';
+    let isDragging = false;
+    let isResizing = false;
+    let startX, startY, startWidth, startHeight;
+
+    const CHARACTER_IMAGES = {
+        nyu: 'https://assets.mycast.io/actor_images/actor-lucy-elfen-lied-1121936_large.jpg',
+        lucy: 'https://placehold.co/96x96/7b1fa2/ffffff?text=Lucy'
+    };
+
+    const STORAGE_KEY_COLORS = 'local_chat_bot_colors_v7';
+    const STORAGE_KEY_SIZE = 'local_chat_bot_size_v4';
+    const STORAGE_KEY_POSITION = 'local_chat_bot_position_v3';
+
+    // --- Color Settings ---
+    const colorDefaults = {
+        windowBg: '#fff0f6',
+        headerGradientFrom: '#ff9acb',
+        headerGradientTo: '#ff77b8',
+        botBg: '#ff00a8',
+        botText: '#ffffff',
+        userBg: '#6a00d9',
+        userText: '#ffffff',
+        bodyBg: '#fff0f9',
+        accent: '#ff4da6',
+        botNameColor: '#ffffff'
+    };
+
+    const colorDescriptions = {
+        windowBg: 'Fundal fereastră',
+        headerGradientFrom: 'Gradient antet (stânga)',
+        headerGradientTo: 'Gradient antet (dreapta)',
+        botBg: 'Fundal mesaje bot',
+        botText: 'Text mesaje bot',
+        userBg: 'Fundal mesaje user',
+        userText: 'Text mesaje user',
+        bodyBg: 'Fundal corp chat',
+        accent: 'Culoare accent (butoane, resize)',
+        botNameColor: 'Culoare nume bot'
+    };
+
+    let colors = { ...colorDefaults };
+    let size = { width: '360px', height: '400px' };
+    let position = { x: 20, y: 20 };
+
+    function loadSettings() {
+        try {
+            const colorsRaw = localStorage.getItem(STORAGE_KEY_COLORS);
+            const sizeRaw = localStorage.getItem(STORAGE_KEY_SIZE);
+            const positionRaw = localStorage.getItem(STORAGE_KEY_POSITION);
+
+            colors = colorsRaw ? JSON.parse(colorsRaw) : { ...colorDefaults };
+            size = sizeRaw ? JSON.parse(sizeRaw) : { width: '360px', height: '400px' };
+            position = positionRaw ? JSON.parse(positionRaw) : { x: 20, y: 20 };
+        } catch (e) {
+            colors = { ...colorDefaults };
+            size = { width: '360px', height: '400px' };
+            position = { x: 20, y: 20 };
+        }
+    }
+
+    function saveSettings() {
+        try {
+            localStorage.setItem(STORAGE_KEY_COLORS, JSON.stringify(colors));
+            localStorage.setItem(STORAGE_KEY_SIZE, JSON.stringify(size));
+            localStorage.setItem(STORAGE_KEY_POSITION, JSON.stringify(position));
+        } catch (e) {}
+    }
+
+    loadSettings();
+
+    // --- Rules ---
+    const rules = [
+        ['salut', 'Salut! 🌸 Cu ce te pot ajuta?'],
+        ['buna', 'Bună! 😊 Ce faci?'],
+        ['cum esti', 'Sunt un bot local și funcționez bine! 🤖✨'],
+        ['ce faci', 'Mă distrez cu tine! 😊 Ce faci tu?'],
+        ['cum te cheamă', 'Sunt Lucy și Nyu, două personaje ale aceluiași bot! 🌸'],
+        ['vorbește cu mine', 'Desigur! Despre ce ai dori să vorbim? 💬'],
+        ['glumă', 'De ce nu se joacă roboții la ascunzătoare? 🤖 Pentru că sunt prea buni la „cache”! 😂'],
+        [/mulțumesc|merci/i, 'Cu plăcere! 💖'],
+        ['timp', () => `Ora locală: ${new Date().toLocaleTimeString()}`],
+        ['pâine', 'Îți place pâinea? Eu nu mănânc, dar știu rețete! 🍞'],
+
+        ['ajutor',
+            '📌 Comenzi disponibile:\n' +
+            '- culori: deschide panoul de culori.\n' +
+            '- nyu1: comută la Nyu, politicoasă.\n' +
+            '- luky2: comută la Lucy, răutăcioasă în glumă.\n' +
+            '- q1: activează/dezactivează modul fără răspuns.\n' +
+            '- qq [text]: botul repetă textul.\n' +
+            '- sterge mesaje: șterge conversația.\n' +
+            '- logic [propoziție]: analizează propoziția.\n' +
+            '- argumenteaza [tema]: generează argumente pro și contra.\n' +
+            '- anime [nume]: informații despre anime.'
+        ],
+
+        [/^logic (.+)/i, (msg) => {
+            const prop = msg.match(/^logic (.+)/i)[1].trim();
+            const tip = prop.includes('→') ? 'Implicație'
+                : prop.includes('∧') ? 'Conjuncție'
+                : prop.includes('∨') ? 'Disjuncție'
+                : 'Propoziție atomică';
+
+            const adevar = prop.toLowerCase().includes('adevărat') ? '✅ Adevărat'
+                : prop.toLowerCase().includes('fals') ? '❌ Fals'
+                : '⚠️ Nedeterminat (lipsește context)';
+
+            return `🔍 Analiză logică:\n- Propoziție: "${prop}"\n- Tip: ${tip}\n- Valoare de adevăr: ${adevar}\n- Pentru o analiză mai precisă, poți folosi conectorii ∧, ∨, → și ¬.`;
+        }],
+
+        [/^argumenteaza (.+)/i, (msg) => {
+            const topic = msg.match(/^argumenteaza (.+)/i)[1].trim();
+            return `🗣️ Argumente pentru "${topic}":\n\n` +
+                `Pro:\n- Poate aduce beneficii pe termen lung.\n` +
+                `- Ar putea contribui la îmbunătățirea calității vieții.\n\n` +
+                `Contra:\n- Pot exista efecte negative sau costuri.\n` +
+                `- Rezultatul depinde de context și de modul de aplicare.\n\n` +
+                `💡 O concluzie echilibrată ia în calcul ambele perspective.`;
+        }],
+
+        [/^anime (.+)/i, (msg) => {
+            const animeName = msg.match(/^anime (.+)/i)[1].trim().toLowerCase();
+
+            const animeDB = {
+                'elfen lied': {
+                    science: '🧠 În poveste, vectorii lui Lucy sunt un element fictiv, nu o capacitate demonstrată științific.',
+                    philosophy: '🌌 Povestea explorează discriminarea, umanitatea și felul în care oamenii sunt tratați ca „ceilalți”.',
+                    quote: '💬 Animeul pune accent pe consecințele izolării și ale violenței.'
+                },
+                'steins gate': {
+                    science: '⏳ Animeul folosește idei fictive despre călătoria în timp și linii temporale.',
+                    philosophy: '🔄 Povestea ridică întrebări despre determinism, alegeri și consecințele lor.',
+                    quote: '💬 Okabe se descrie drept omul de știință care salvează lumea.'
+                },
+                'psycho pass': {
+                    science: '🧠 Sistemul Sibyl este un concept fictiv de evaluare și supraveghere.',
+                    philosophy: '⚖️ Povestea examinează tensiunea dintre siguranță, libertate și justiție.',
+                    quote: '💬 Animeul invită la reflecție asupra responsabilității și puterii.'
+                },
+                'attack on titan': {
+                    science: '🧬 Titanii și regenerarea lor sunt elemente fictive.',
+                    philosophy: '🌍 Povestea explorează libertatea, războiul și ciclurile de violență.',
+                    quote: '💬 Personajele se confruntă cu alegeri grele și urmările lor.'
+                }
+            };
+
+            if (animeDB[animeName]) {
+                const { science, philosophy, quote } = animeDB[animeName];
+                return `🎌 ${animeName}:\n\n${science}\n\n${philosophy}\n\n${quote}`;
+            }
+
+            return `❌ Nu am informații despre "${animeName}". Poți încerca Elfen Lied, Steins;Gate, Psycho-Pass sau Attack on Titan.`;
+        }],
+
+        [/.*/i, 'Îmi pare rău, nu am un răspuns pregătit pentru asta. Scrie „ajutor” pentru comenzi.']
+    ];
+
+    // PARTEA 2 continuă de aici.
+    // --- Helper Functions ---
+    function handleSizeChange(sizeParam) {
+        let width, height;
+
+        if (sizeParam.includes('x')) {
+            const [w, h] = sizeParam.split('x').map(Number);
+            width = `${Math.max(w, 200)}px`;
+            height = `${Math.max(h, 200)}px`;
+        } else if (sizeParam.includes('%')) {
+            const percent = parseFloat(sizeParam);
+            width = `${Math.max(percent, 20)}%`;
+            height = 'auto';
+        } else {
+            const sizes = {
+                '20x20': '200px', '30x30': '300px', '40x40': '400px',
+                '50x50': '50%', '60x60': '60%', '70x70': '70%',
+                '80x80': '80%', '90x90': '90%', '100x100': '100%'
+            };
+            width = sizes[sizeParam] || '360px';
+            height = sizes[sizeParam]
+                ? (sizes[sizeParam].includes('%') ? 'auto' : sizes[sizeParam])
+                : '400px';
+        }
+
+        size = { width, height };
+        saveSettings();
+        applySizeToUI();
+    }
+
+    function applySizeToUI() {
+        lcbWindow.style.width = size.width;
+        lcbWindow.style.height = size.height;
+        lcbWindow.style.maxWidth = size.width.includes('%') ? '86%' : 'none';
+
+        const height = parseInt(size.height, 10);
+        if (!Number.isNaN(height)) {
+            bodyDiv.style.maxHeight = `calc(${height}px - 140px)`;
+        }
+    }
+
+    function formatCharacterResponse(reply) {
+        if (!reply || typeof reply !== 'string') return reply;
+
+        if (activeCharacter === 'nyu') {
+            return `Vă rog să-mi permiteți să vă răspund: ${reply}`;
+        }
+
+        return `Hmph. ${reply} Sper că răspunsul ăsta îți este de folos.`;
+    }
+
+    function getResponse(message) {
+        if (q1Mode && !message.startsWith('qq ')) return '';
+
+        const lower = message.toLowerCase();
+
+        for (const [pattern, response] of rules) {
+            const matches = pattern instanceof RegExp
+                ? pattern.test(message)
+                : lower.includes(pattern.toLowerCase());
+
+            if (matches) {
+                const reply = typeof response === 'function'
+                    ? response(message)
+                    : response;
+
+                return formatCharacterResponse(reply);
+            }
+        }
+
+        return '';
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // --- Inject Base Styles ---
+    GM_addStyle(`
+        #local-chat-bot .lcb-window {
+            position: fixed;
+            right: ${position.x}px;
+            bottom: ${position.y}px;
+            width: ${size.width};
+            max-width: 86%;
+            height: ${size.height};
+            background: ${colors.windowBg};
+            border: 1px solid rgba(0,0,0,0.06);
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+            font-family: Arial, sans-serif;
+            z-index: 999999;
+            transition: width .18s ease, height .18s ease;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            resize: none;
+        }
+        .lcb-window .lcb-header {
+            cursor: move;
+            flex: 0 0 auto;
+        }
+        .lcb-resize-handle {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            right: 0;
+            bottom: 0;
+            background: ${colors.accent};
+            cursor: nwse-resize;
+            border-radius: 0 0 6px 0;
+        }
+        .lcb-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 8px;
+            background: linear-gradient(90deg, ${colors.headerGradientFrom}, ${colors.headerGradientTo});
+            color: #fff;
+            border-radius: 12px 12px 0 0;
+            cursor: move;
+            user-select: none;
+        }
+        .lcb-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            object-fit: cover;
+            border: 2px solid rgba(255,255,255,0.6);
+            flex: 0 0 28px;
+        }
+        .lcb-title {
+            font-weight: 700;
+            font-size: 13px;
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .lcb-controls {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .lcb-minimize {
+            background: transparent;
+            border: none;
+            color: #fff;
+            font-size: 16px;
+            cursor: pointer;
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+        }
+        .lcb-minimize:hover {
+            background: rgba(255,255,255,0.08);
+        }
+        .lcb-body {
+            min-height: 160px;
+            max-height: calc(${size.height} - 140px);
+            padding: 10px;
+            overflow-y: auto;
+            background: ${colors.bodyBg};
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            transition: opacity .18s ease;
+            flex: 1 1 auto;
+        }
+        .lcb-form {
+            display: flex;
+            padding: 8px;
+            gap: 6px;
+            border-top: 1px solid rgba(0,0,0,0.04);
+            background: transparent;
+            flex: 0 0 auto;
+            align-items: center;
+            position: sticky;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .lcb-input {
+            flex: 1 1 auto;
+            padding: 8px;
+            border: 1px solid rgba(0,0,0,0.06);
+            border-radius: 8px;
+            background: #fff;
+            min-width: 0;
+        }
+        .lcb-emoji-btn {
+            padding: 8px 10px;
+            background: transparent;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: background 0.2s;
+            flex: 0 0 auto;
+        }
+        .lcb-emoji-btn:hover {
+            background: rgba(0,0,0,0.06);
+        }
+        .lcb-send {
+            padding: 8px 10px;
+            background: ${colors.accent};
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            flex: 0 0 auto;
+        }
+        .lcb-msg {
+            margin: 0;
+            max-width: 86%;
+            padding: 8px 10px;
+            border-radius: 10px;
+            display: inline-block;
+            word-break: break-word;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+        }
+        .lcb-bot {
+            background: ${colors.botBg};
+            color: ${colors.botText};
+            align-self: flex-start;
+        }
+        .lcb-user {
+            align-self: flex-end;
+            background: ${colors.userBg};
+            color: ${colors.userText};
+        }
+        .lcb-bot-img {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            object-fit: cover;
+            vertical-align: middle;
+            margin-right: 5px;
+        }
+        .lcb-bot-name {
+            font-weight: 700;
+            color: ${colors.botNameColor};
+        }
+        .lcb-window.minimized {
+            height: auto !important;
+            width: 220px !important;
+        }
+        .lcb-window.minimized .lcb-body,
+        .lcb-window.minimized .lcb-form,
+        .lcb-window.minimized .lcb-resize-handle {
+            display: none;
+        }
+        .lcb-btn {
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            background: #f0f0f0;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        .lcb-btn:hover {
+            background: #e0e0e0;
+        }
+        .lcb-color-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .lcb-color-preview {
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            flex-shrink: 0;
+        }
+        .lcb-color-label {
+            width: 140px;
+            font-size: 12px;
+            font-weight: 500;
+            color: #333;
+        }
+        .lcb-color-input {
+            flex: 1;
+            padding: 6px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+        .lcb-emoji-picker {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            padding: 8px;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            position: absolute;
+            z-index: 1000000;
+            max-width: 300px;
+        }
+        .lcb-emoji-option {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            padding: 4px;
+            border-radius: 4px;
+        }
+        .lcb-emoji-option:hover {
+            background: rgba(0,0,0,0.06);
+        }
+        @media (max-width: 420px) {
+            #local-chat-bot .lcb-window {
+                right: 10px;
+                bottom: 10px;
+                width: 300px;
+            }
+            .lcb-icon {
+                width: 24px;
+                height: 24px;
+                flex: 0 0 24px;
+            }
+            .lcb-title {
+                font-size: 12px;
+            }
+        }
+    `);
+
+    // PARTEA 3 continuă de aici.
+    // --- Build UI ---
+    const container = document.createElement('div');
+    container.id = 'local-chat-bot';
+    container.innerHTML = `
+        <div class="lcb-window" id="lcb-window" role="dialog" aria-label="Local chat bot">
+            <div class="lcb-header" id="lcb-header">
+                <img class="lcb-icon" id="lcb-icon"
+                    src="${CHARACTER_IMAGES.nyu}" alt="Nyu"/>
+                <span class="lcb-title" id="lcb-title"
+                    style="color: ${colors.botNameColor};">Nyu Chat</span>
+                <div class="lcb-controls">
+                    <button id="lcb-minimize-btn" class="lcb-minimize"
+                        title="Minimizează chat">—</button>
+                </div>
+            </div>
+            <div class="lcb-body" id="lcb-body" aria-live="polite"></div>
+            <form id="lcb-form" class="lcb-form" aria-label="Trimite mesaj">
+                <input id="lcb-input" class="lcb-input" autocomplete="off"
+                    placeholder="Scrie un mesaj..." />
+                <button type="button" class="lcb-emoji-btn" title="Emoji">😊</button>
+                <button type="submit" class="lcb-send">Trimite</button>
+            </form>
+            <div class="lcb-resize-handle" id="lcb-resize-handle"></div>
+        </div>
+    `;
+    document.body.appendChild(container);
+
+    // --- Floating Color Panel ---
+    const floatingColorPanel = document.createElement('div');
+    floatingColorPanel.id = 'lcb-floating-color-panel';
+    floatingColorPanel.style.cssText = `
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 1000000;
+        background: white;
+        padding: 20px;
+        border-radius: 12px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+        display: none;
+        max-width: 420px;
+        width: 90%;
+    `;
+    floatingColorPanel.innerHTML = `
+        <h3 style="margin-top:0; margin-bottom:12px;">Setări culori</h3>
+        <div id="lcb-floating-palette"></div>
+        <div style="display:flex; gap:8px; margin-top:16px; justify-content:flex-end;">
+            <button id="lcb-close-floating-panel" class="lcb-btn">Închide</button>
+            <button id="lcb-save-floating-colors" class="lcb-btn"
+                style="background:${colors.accent}; color:white; border-color:${colors.accent};">
+                Salvează
+            </button>
+        </div>
+    `;
+    document.body.appendChild(floatingColorPanel);
+
+    // --- Element References ---
+    const bodyDiv = document.getElementById('lcb-body');
+    const form = document.getElementById('lcb-form');
+    const input = document.getElementById('lcb-input');
+    const minBtn = document.getElementById('lcb-minimize-btn');
+    const lcbWindow = document.getElementById('lcb-window');
+    const lcbHeader = document.getElementById('lcb-header');
+    const resizeHandle = document.getElementById('lcb-resize-handle');
+    const emojiBtn = document.querySelector('.lcb-emoji-btn');
+    const floatingPalette = document.getElementById('lcb-floating-palette');
+    const saveFloatingColorsBtn = document.getElementById('lcb-save-floating-colors');
+    const closeFloatingPanelBtn = document.getElementById('lcb-close-floating-panel');
+
+    // --- Character Switching ---
+    function switchCharacter(character) {
+        activeCharacter = character;
+
+        const isNyu = character === 'nyu';
+        const title = document.getElementById('lcb-title');
+        const icon = document.getElementById('lcb-icon');
+
+        title.textContent = isNyu ? 'Nyu Chat' : 'Lucy Chat';
+        icon.src = CHARACTER_IMAGES[character];
+        icon.alt = isNyu ? 'Nyu' : 'Lucy';
+
+        appendMessage(
+            isNyu
+                ? '🌸 Modul Nyu este activ. Vă voi răspunde cu multă politețe.'
+                : '😏 Modul Lucy este activ. Ei bine, încearcă să ții pasul.',
+            'bot'
+        );
+    }
+
+    // --- Drag & Drop ---
+    lcbHeader.addEventListener('mousedown', (e) => {
+        if (e.target.classList.contains('lcb-minimize')) return;
+
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+
+        const rect = lcbWindow.getBoundingClientRect();
+        const offsetX = startX - rect.left;
+        const offsetY = startY - rect.top;
+
+        function moveWindow(event) {
+            if (!isDragging) return;
+            event.preventDefault();
+
+            position.x = Math.max(
+                8,
+                Math.min(window.innerWidth - 56, window.innerWidth - event.clientX - offsetX)
+            );
+            position.y = Math.max(
+                8,
+                Math.min(window.innerHeight - 56, window.innerHeight - event.clientY - offsetY)
+            );
+
+            lcbWindow.style.right = `${position.x}px`;
+            lcbWindow.style.bottom = `${position.y}px`;
+        }
+
+        function stopDrag() {
+            isDragging = false;
+            document.removeEventListener('mousemove', moveWindow);
+            document.removeEventListener('mouseup', stopDrag);
+            saveSettings();
+        }
+
+        document.addEventListener('mousemove', moveWindow);
+        document.addEventListener('mouseup', stopDrag);
+    });
+
+    // --- Resize ---
+    resizeHandle.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        isResizing = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        startWidth = lcbWindow.getBoundingClientRect().width;
+        startHeight = lcbWindow.getBoundingClientRect().height;
+
+        function resizeWindow(event) {
+            if (!isResizing) return;
+            event.preventDefault();
+
+            const newWidth = Math.max(200, startWidth + event.clientX - startX);
+            const newHeight = Math.max(200, startHeight + event.clientY - startY);
+
+            size.width = `${newWidth}px`;
+            size.height = `${newHeight}px`;
+            lcbWindow.style.width = size.width;
+            lcbWindow.style.height = size.height;
+            bodyDiv.style.maxHeight = `calc(${newHeight}px - 140px)`;
+        }
+
+        function stopResize() {
+            isResizing = false;
+            document.removeEventListener('mousemove', resizeWindow);
+            document.removeEventListener('mouseup', stopResize);
+            saveSettings();
+        }
+
+        document.addEventListener('mousemove', resizeWindow);
+        document.addEventListener('mouseup', stopResize);
+    });
+
+    // --- Message Utilities ---
+    function appendMessage(text, who = 'bot') {
+        if (text === null || text === undefined || text === '') return null;
+
+        const el = document.createElement('div');
+        el.className = 'lcb-msg ' + (who === 'user' ? 'lcb-user' : 'lcb-bot');
+
+        if (who === 'bot') {
+            const img = document.createElement('img');
+            img.src = CHARACTER_IMAGES[activeCharacter];
+            img.className = 'lcb-bot-img';
+            img.alt = activeCharacter === 'nyu' ? 'Nyu' : 'Lucy';
+            el.appendChild(img);
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'lcb-bot-name';
+            nameSpan.textContent = activeCharacter === 'nyu' ? 'Nyu: ' : 'Lucy: ';
+            el.appendChild(nameSpan);
+        }
+
+        const textSpan = document.createElement('span');
+        const escapedText = escapeHtml(String(text));
+        textSpan.innerHTML = escapedText.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+        el.appendChild(textSpan);
+
+        bodyDiv.appendChild(el);
+        bodyDiv.scrollTop = bodyDiv.scrollHeight;
+        return el;
+    }
+
+    function clearAllMessages() {
+        bodyDiv.innerHTML = '';
+        appendMessage('🧹 Toate mesajele au fost șterse.', 'bot');
+    }
+
+    // --- Emoji Picker ---
+    function showEmojiPicker() {
+        const emojiPicker = document.createElement('div');
+        emojiPicker.className = 'lcb-emoji-picker';
+        emojiPicker.innerHTML = `
+            <button class="lcb-emoji-option" data-emoji="😊">😊</button>
+            <button class="lcb-emoji-option" data-emoji="😍">😍</button>
+            <button class="lcb-emoji-option" data-emoji="😂">😂</button>
+            <button class="lcb-emoji-option" data-emoji="😢">😢</button>
+            <button class="lcb-emoji-option" data-emoji="👍">👍</button>
+            <button class="lcb-emoji-option" data-emoji="❤️">❤️</button>
+            <button class="lcb-emoji-option" data-emoji="🎉">🎉</button>
+            <button class="lcb-emoji-option" data-emoji="😎">😎</button>
+            <button class="lcb-emoji-option" data-emoji="🤔">🤔</button>
+            <button class="lcb-emoji-option" data-emoji="🙏">🙏</button>
+            <button class="lcb-emoji-option" data-emoji="😘">😘</button>
+            <button class="lcb-emoji-option" data-emoji="😇">😇</button>
+            <button class="lcb-emoji-option" data-emoji="💪">💪</button>
+            <button class="lcb-emoji-option" data-emoji="👀">👀</button>
+            <button class="lcb-emoji-option" data-emoji="🌟">🌟</button>
+            <button class="lcb-emoji-option" data-emoji="🔥">🔥</button>
+        `;
+
+        document.body.appendChild(emojiPicker);
+
+        emojiPicker.querySelectorAll('.lcb-emoji-option').forEach(btn => {
+            btn.addEventListener('click', () => {
+                input.value += btn.getAttribute('data-emoji');
+                input.focus();
+                emojiPicker.remove();
+            });
+        });
+
+        const rect = emojiBtn.getBoundingClientRect();
+        emojiPicker.style.position = 'fixed';
+        emojiPicker.style.bottom = `${window.innerHeight - rect.top + 8}px`;
+        emojiPicker.style.right = `${window.innerWidth - rect.right}px`;
+
+        setTimeout(() => {
+            document.addEventListener('click', function closePicker(event) {
+                if (!emojiPicker.contains(event.target) && event.target !== emojiBtn) {
+                    emojiPicker.remove();
+                    document.removeEventListener('click', closePicker);
+                }
+            });
+        }, 0);
+    }
+
+    // --- Floating Color Panel ---
+    function populateFloatingColorPanel() {
+        floatingPalette.innerHTML = Object.keys(colors).map(key => `
+            <div class="lcb-color-row">
+                <div class="lcb-color-preview" style="background-color:${colors[key]}"></div>
+                <label class="lcb-color-label">${colorDescriptions[key] || key}:</label>
+                <input type="text" id="floating-color-${key}" class="lcb-color-input"
+                    placeholder="#hex" value="${colors[key] || ''}" />
+            </div>
+        `).join('');
+    }
+
+    function applySettingsToUI() {
+        colors = Object.assign({}, colorDefaults, colors);
+
+        const previousStyle = document.querySelector('style[data-lcb-injected]');
+        if (previousStyle) previousStyle.remove();
+
+        const style = document.createElement('style');
+        style.setAttribute('data-lcb-injected', '1');
+        style.textContent = `
+            #local-chat-bot .lcb-window { background:${colors.windowBg} !important; }
+            .lcb-header {
+                background:linear-gradient(90deg,${colors.headerGradientFrom},${colors.headerGradientTo}) !important;
+            }
+            .lcb-body { background:${colors.bodyBg} !important; }
+            .lcb-bot { background:${colors.botBg} !important; color:${colors.botText} !important; }
+            .lcb-user { background:${colors.userBg} !important; color:${colors.userText} !important; }
+            .lcb-send, .lcb-window.minimized .lcb-minimize,
+            .lcb-resize-handle { background:${colors.accent} !important; }
+            .lcb-bot-name { color:${colors.botNameColor} !important; }
+            #lcb-save-floating-colors {
+                background:${colors.accent} !important;
+                color:white !important;
+                border-color:${colors.accent} !important;
+            }
+        `;
+        document.head.appendChild(style);
+        document.getElementById('lcb-title').style.color = colors.botNameColor;
+    }
+
+    function isValidHex(value) {
+        return /^#([0-9A-F]{3}){1,2}$/i.test(value);
+    }
+
+    // --- Event Listeners ---
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+
+        const raw = (input.value || '').trim();
+        if (!raw) return;
+
+        const lower = raw.toLowerCase();
+
+        if (lower === 'nyu1') {
+            switchCharacter('nyu');
+            input.value = '';
+            input.focus();
+            return;
+        }
+
+        if (lower === 'luky2') {
+            switchCharacter('lucy');
+            input.value = '';
+            input.focus();
+            return;
+        }
+
+        if (lower === 'q1') {
+            q1Mode = !q1Mode;
+            input.value = '';
+            input.focus();
+            return;
+        }
+
+        if (lower.startsWith('qq ')) {
+            appendMessage(raw.slice(3).trim(), 'bot');
+            input.value = '';
+            input.focus();
+            return;
+        }
+
+        const clearCommands = [
+            'sterge mesaje', 'șterge mesaje', 'sterge-chat', 'sterge chat',
+            'clear messages', 'clear', 'șterge mesajele', 'sterge mesajele'
+        ];
+
+        if (clearCommands.includes(lower)) {
+            appendMessage(raw, 'user');
+            clearAllMessages();
+            input.value = '';
+            input.focus();
+            return;
+        }
+
+        if (lower === 'culori') {
+            appendMessage(raw, 'user');
+            populateFloatingColorPanel();
+            floatingColorPanel.style.display = 'block';
+            input.value = '';
+            input.focus();
+            return;
+        }
+
+        appendMessage(raw, 'user');
+
+        if (!q1Mode) {
+            const reply = getResponse(raw);
+            if (reply) {
+                setTimeout(() => appendMessage(reply, 'bot'), 250);
+            }
+        }
+
+        input.value = '';
+        input.focus();
+    });
+
+    emojiBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showEmojiPicker();
+    });
+
+    saveFloatingColorsBtn.addEventListener('click', () => {
+        let allValid = true;
+
+        Object.keys(colors).forEach(key => {
+            const inputEl = document.getElementById(`floating-color-${key}`);
+            const value = inputEl.value.trim();
+
+            if (value && !isValidHex(value)) {
+                allValid = false;
+                inputEl.style.border = '1px solid red';
+            } else {
+                inputEl.style.border = '';
+                if (value) colors[key] = value;
+            }
+        });
+
+        if (!allValid) {
+            alert('Unele coduri hex nu sunt valide! Folosește formatul #rrggbb sau #rgb.');
+            return;
+        }
+
+        saveSettings();
+        applySettingsToUI();
+        floatingColorPanel.style.display = 'none';
+        appendMessage('✅ Culorile au fost salvate!', 'bot');
+    });
+
+    closeFloatingPanelBtn.addEventListener('click', () => {
+        floatingColorPanel.style.display = 'none';
+    });
+
+    minBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        lcbWindow.classList.toggle('minimized');
+        minBtn.textContent = lcbWindow.classList.contains('minimized') ? '+' : '—';
+        saveSettings();
+    });
+
+    lcbHeader.addEventListener('dblclick', () => {
+        lcbWindow.classList.toggle('minimized');
+        minBtn.textContent = lcbWindow.classList.contains('minimized') ? '+' : '—';
+        saveSettings();
+    });
+
+    lcbWindow.addEventListener('click', () => {
+        if (lcbWindow.classList.contains('minimized')) {
+            lcbWindow.classList.remove('minimized');
+            minBtn.textContent = '—';
+            input.focus();
+        }
+    });
+
+    window.addEventListener('resize', () => {
+        applySizeToUI();
+    });
+
+    // --- Global API ---
+    window.localChatBot = {
+        send: (text) => {
+            appendMessage(String(text), 'user');
+            if (!q1Mode) {
+                const reply = getResponse(String(text));
+                if (reply) setTimeout(() => appendMessage(reply, 'bot'), 200);
+            }
+        },
+        clear: clearAllMessages,
+        switchCharacter
+    };
+
+    // --- Initialize ---
+    applySettingsToUI();
+    applySizeToUI();
+    document.getElementById('lcb-icon').src = CHARACTER_IMAGES[activeCharacter];
+    input.focus();
+    appendMessage(
+        '🌸 **Bun venit!** Sunt Nyu. Scrie „ajutor” pentru comenzi. Folosește „luky2” pentru Lucy sau „nyu1” pentru Nyu.',
+        'bot'
+    );
+})();

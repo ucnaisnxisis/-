@@ -4,6 +4,8 @@
 ! Caution: You can use this for Adblockers, but is not recommended. Only for Pi-hole/Rasspberry-pi.
 ! Info: Personal use, non-comercial, no-copyright claim, individual. Limit 1,99 MB rules, github.
 
+news-events.apple.com
+stocks-analytics-events.apple.com
 doodstream.com
 doodstream.co
 doodstream.net

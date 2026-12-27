@@ -5,6 +5,9 @@
 ! Warning: Discontinued in 2026! But usefull. Experimental for Chromium, Gecko and Adblockers. If doesn't work good, Try: cleanweb-gecko; cleanweb-chromium and cleanweb-pi (Limit 1,99 MB rules, github >> Try clewanweb-duo1)
 
 chat.mistral.ai##[href="https://legal.mistral.ai/terms/privacy-policy"]
+/\/(advertisement|analytics)\.js([?#]|$)/$script
+||adblocktester.pages.dev/advertisement.js$script
+||adblocktester.pages.dev/analytics.js$script
 stirileprotv.ro##.top-section
 stirileprotv.ro##.bottom-section
 github.com##a.Primer_Brand__Button-module__Button___scH9Z.Primer_Brand__Button-module__Button--secondary___gHnw_.Primer_Brand__Button-module__Button--size-medium___KFmzx.Intro__ctas_button__GDDrky.Intro__ctas_button--signUpSecondary__RoGFZz

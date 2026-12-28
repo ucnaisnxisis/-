@@ -4,6 +4,21 @@
 ! Caution: You can use this for Adblockers, but is not recommended. Only for Pi-hole/Rasspberry-pi.
 ! Info: Personal use, non-comercial, no-copyright claim, individual. Limit 1,99 MB rules, github.
 
+pixel.adsafeprotected.com
+static.adsafeprotected.com
+fw.adsafeprotected.com
+pubads.g.doubleclick.net
+securepubads.g.doubleclick.net
+ssl.p.jwpcdn.com
+cdnjs.cloudflare.com
+vid.connatix.com
+st.dynamicyield.com
+2975c.v.fwmrm.net
+bea4.v.fwmrm.net
+cdn.jsdelivr.net
+ssl.p.jwpcdn.com
+quantcast.com
+eu.i.posthog.com
 news-events.apple.com
 stocks-analytics-events.apple.com
 doodstream.com

@@ -1,636 +1,485 @@
 // ==UserScript==
-// @name         Color Mode automat — palete globale
-// @namespace    local.pinkmode
-// @homepage     https://raw.githubusercontent.com/ucnaisnxisis/-/refs/heads/main/color
-// @version      8.0.0
-// @description  Moduri de culoare și selector global cu palete multiple.
+// @name         Colorizare universală a imaginilor
+// @namespace    local.universal-image-colorizer
+// @version      6.0.0
+// @description  Alege o nuanță pe DuckDuckGo și aplic-o imaginilor de pe toate site-urile.
 // @match        *://*/*
-// @run-at       document-start
+// @run-at       document-idle
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @grant        GM_addValueChangeListener
-// @require      https://cdn.jsdelivr.net/npm/darkreader@4.9.96/darkreader.min.js
+// @grant        GM_deleteValue
 // ==/UserScript==
 
 (() => {
-    'use strict';
+  'use strict';
 
-    const STORAGE_KEY = 'rose-mode-global-shade-v1';
-    const MARK = 'data-tm-pink-bg';
-    const MODE_4_MARK = 'data-tm-pink-mode-4-bg';
+  const IMAGE_CLASS = 'tm-universal-colored-image';
+  const FILTER_PREFIX = 'tm-universal-filter-';
+  const STORAGE_KEY = 'tm-universal-image-color';
+  const ACTIVE_KEY = 'tm-universal-image-color-active';
+  const POSITION_KEY = 'tm-universal-color-panel-position';
+  const SIZE_KEY = 'tm-universal-color-button-size';
+  const SIZES = [36, 46, 60];
 
-    const SHADES = (() => {
-        const palettes = {
-            rose: {
-                label: 'Roz',
-                colors: [
-                    '#FF00BB', '#FF96D6', '#F558B8', '#ffb7d5', '#DB2777',
-                    '#FEB3FF', '#ff5c8a', '#ff007f', '#c2185b', '#6b0036'
-                ]
-            },
-            purple: {
-                label: 'Mov',
-                colors: [
-                    '#AA00FF', '#E29AFC', '#5B21A6', '#7F2CCB', '#b692f6',
-                    '#D29AFC', '#7f56d9', '#6941c6', '#4a1fb8', '#35115e'
-                ]
-            },
-            yellow: {
-                label: 'Galben',
-                colors: [
-                    '#FFE600', '#fff9c4', '#fff59d', '#fff176', '#ffee58',
-                    '#fdd835', '#f9a825', '#d18b00', '#9a6700', '#654500'
-                ]
-            },
-            orange: {
-                label: 'Portocaliu',
-                colors: [
-                    '#FFA600', '#FABE75', '#ffd0ad', '#ffb482', '#ff9854',
-                    '#FA9F75', '#ec6800', '#E65100', '#9c2a10', '#6e2718'
-                ]
-            },
-             red: {
-                label: 'Roșu',
-                colors: [
-                    '#FF0000', '#FF3636', '#D92D20', '#B42318', '#ff7a70',
-                    '#FA7575', '#d92d20', '#b42318', '#8a1c13', '#5c1410'
-                ]
-            },
-            brown: {
-                label: 'Maro',
-                colors: [
-                    '#693600', '#A65E2E', '#81451F', '#5C3018', '#bd9270',
-                    '#a8734f', '#875334', '#69402c', '#4e3125', '#35231c'
-                ]
-            },
-            blue: {
-                label: 'Albastru',
-                colors: [
-                    '#001EFF', '#00AEFF', '#b2ddff', '#84caff', '#53b1fd',
-                    '#0072FF', '#1570ef', '#175cd3', '#1849a9', '#102a56'
-                ]
-            },
-            turquoise: {
-                label: 'Turcoaz',
-                colors: [
-                    '#effcfb', '#d5f5f2', '#aaf0e8', '#75e0d4', '#3cc9ba',
-                    '#14b8a6', '#0e9384', '#0f766e', '#115e59', '#134e4a'
-                ]
-            },
-             green: {
-                label: 'Verde',
-                colors: [
-                    '#00FF26', '#d1fadf', '#a6f4c5', '#6ce9a6', '#32d583',
-                    '#12b76a', '#039855', '#027a48', '#05603a', '#064e31'
-               ]
-            },
-             white: {
-               label: 'Alb',
-               colors: [
-                    '#FFFFFF', '#F9FAFB', '#F2F4F7', '#EAECF0', '#D0D5DD',
-                    '#98A2B3', '#667085', '#475467', '#344054', '#1D2939'
-               ]
-            },
-            grey: {
-              label: 'Gri',
-              colors: [
-                    '#F5F5F5', '#E5E5E5', '#D4D4D4', '#A3A3A3', '#737373',
-                    '#525252', '#404040', '#333333', '#262626', '#171717'
-               ]
-            },
-            black: {
-              label: 'Negru',
-              colors: [
-                    '#F5F5F5', '#D4D4D4', '#A3A3A3', '#737373', '#525252',
-                    '#404040', '#262626', '#171717', '#0A0A0A', '#000000'
-               ]
-            },
-        };
+  const PALETTE = {
+    'Roșu':       ['#fee2e2', '#fecaca', '#fca5a5', '#f87171', '#ef4444', '#dc2626', '#b91c1c', '#991b1b', '#7f1d1d', '#450a0a'],
+    'Portocaliu': ['#ffedd5', '#fed7aa', '#fdba74', '#fb923c', '#f97316', '#ea580c', '#c2410c', '#9a3412', '#7c2d12', '#431407'],
+    'Galben':     ['#fef9c3', '#fef08a', '#fde047', '#facc15', '#eab308', '#ca8a04', '#a16207', '#854d0e', '#713f12', '#422006'],
+    'Verde':      ['#dcfce7', '#bbf7d0', '#86efac', '#4ade80', '#22c55e', '#16a34a', '#15803d', '#166534', '#14532d', '#052e16'],
+    'Turcoaz':    ['#ccfbf1', '#99f6e4', '#5eead4', '#2dd4bf', '#14b8a6', '#0d9488', '#0f766e', '#115e59', '#134e4a', '#042f2e'],
+    'Cyan':       ['#cffafe', '#a5f3fc', '#67e8f9', '#22d3ee', '#06b6d4', '#0891b2', '#0e7490', '#155e75', '#164e63', '#083344'],
+    'Albastru':   ['#dbeafe', '#bfdbfe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#1e3a8a', '#172554'],
+    'Maro':       ['#f5e6d3', '#e8c9a0', '#d2a679', '#b98255', '#9a6338', '#7f4f24', '#663c1f', '#512e1b', '#3d2218', '#2a1712'],
+    'Purple':     ['#f3e8ff', '#e9d5ff', '#d8b4fe', '#c084fc', '#a855f7', '#9333ea', '#7e22ce', '#6b21a8', '#581c87', '#3b0764'],
+    'Roz':        ['#fce7f3', '#fbcfe8', '#f9a8d4', '#f472b6', '#ec4899', '#db2777', '#be185d', '#9d174d', '#831843', '#500724'],
+    'Gri':        ['#f8fafc', '#e2e8f0', '#cbd5e1', '#94a3b8', '#64748b', '#475569', '#334155', '#1e293b', '#0f172a', '#020617'],
+    'Mov':        ['#f3e8ff', '#e9d5ff', '#d8b4fe', '#c084fc', '#a855f7', '#9333ea', '#7e22ce', '#6b21a8', '#581c87', '#3b0764'],
+  };
 
-        const result = {
-            original: { label: 'Implicit — originalul', original: true }
-        };
+  let selectedColor = GM_getValue(STORAGE_KEY, '');
+  let isEnabled = GM_getValue(ACTIVE_KEY, true);
+  let sizeIndex = Number(GM_getValue(SIZE_KEY, 1));
+  let contentIsOpen = false;
 
-        for (const [family, palette] of Object.entries(palettes)) {
-            palette.colors.forEach((bg, index) => {
-                const rgb = bg.match(/[a-f\d]{2}/gi).map(value =>
-                    parseInt(value, 16)
-                );
-                const luminance =
-                    (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  if (!Number.isInteger(sizeIndex) || sizeIndex < 0 || sizeIndex >= SIZES.length) {
+    sizeIndex = 1;
+  }
 
-                result[`${family}${String(index + 1).padStart(2, '0')}`] = {
-                    label: `${palette.label} ${index + 1}`,
-                    bg,
-                    text: luminance > 0.57 ? '#202124' : '#ffffff',
-                    dark: luminance <= 0.57
-                };
-            });
+  const filtersByRoot = new WeakMap();
+  const observedRoots = new WeakSet();
+
+  function getAssetRoot(root) {
+    return root instanceof Document ? root.documentElement : root;
+  }
+
+  function ensureAssets(root, color) {
+    const assetRoot = getAssetRoot(root);
+    const doc = root.ownerDocument || document;
+
+    if (!assetRoot) return null;
+
+    let rootFilters = filtersByRoot.get(assetRoot);
+    if (!rootFilters) {
+      rootFilters = new Map();
+      filtersByRoot.set(assetRoot, rootFilters);
+    }
+
+    if (rootFilters.has(color)) return rootFilters.get(color);
+
+    if (!assetRoot.querySelector('#tm-universal-image-style')) {
+      const style = doc.createElement('style');
+      style.id = 'tm-universal-image-style';
+      style.textContent = `
+        img.${IMAGE_CLASS} {
+          filter: var(--tm-universal-filter) !important;
+        }
+      `;
+      assetRoot.appendChild(style);
+    }
+
+    let svg = assetRoot.querySelector('#tm-universal-image-svg');
+
+    if (!svg) {
+      svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.id = 'tm-universal-image-svg';
+      svg.setAttribute('aria-hidden', 'true');
+      svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+
+      const defs = doc.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      svg.appendChild(defs);
+      assetRoot.appendChild(svg);
+    }
+
+    const hex = color.slice(1);
+    const r = parseInt(hex.slice(0, 2), 16) / 255;
+    const g = parseInt(hex.slice(2, 4), 16) / 255;
+    const b = parseInt(hex.slice(4, 6), 16) / 255;
+    const id = FILTER_PREFIX + hex;
+
+    const filter = doc.createElementNS('http://www.w3.org/2000/svg', 'filter');
+    filter.id = id;
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+
+    const matrix = doc.createElementNS('http://www.w3.org/2000/svg', 'feColorMatrix');
+    matrix.setAttribute('type', 'matrix');
+    matrix.setAttribute('values', [
+      `${r * 0.2126} ${r * 0.7152} ${r * 0.0722} 0 0`,
+      `${g * 0.2126} ${g * 0.7152} ${g * 0.0722} 0 0`,
+      `${b * 0.2126} ${b * 0.7152} ${b * 0.0722} 0 0`,
+      '0 0 0 1 0'
+    ].join('\n'));
+
+    filter.appendChild(matrix);
+    svg.querySelector('defs').appendChild(filter);
+    rootFilters.set(color, id);
+
+    return id;
+  }
+
+  function colorize(img) {
+    if (!(img instanceof HTMLImageElement)) return;
+
+    if (!selectedColor || !isEnabled) {
+      img.classList.remove(IMAGE_CLASS);
+      img.style.removeProperty('--tm-universal-filter');
+      return;
+    }
+
+    const root = img.getRootNode();
+    if (!(root instanceof Document || root instanceof ShadowRoot)) return;
+
+    const id = ensureAssets(root, selectedColor);
+    if (!id) return;
+
+    img.style.setProperty('--tm-universal-filter', `url("#${id}")`);
+    img.classList.add(IMAGE_CLASS);
+  }
+
+  function processTree(root) {
+    if (!root) return;
+
+    if (root instanceof HTMLImageElement) {
+      colorize(root);
+      return;
+    }
+
+    root.querySelectorAll?.('img').forEach(colorize);
+
+    root.querySelectorAll?.('*').forEach(element => {
+      if (element.shadowRoot) {
+        observeRoot(element.shadowRoot);
+        processTree(element.shadowRoot);
+      }
+    });
+  }
+
+  function observeRoot(root) {
+    if (!root || observedRoots.has(root)) return;
+    observedRoots.add(root);
+
+    const observer = new MutationObserver(records => {
+      for (const record of records) {
+        if (record.type === 'attributes') {
+          if (record.target instanceof HTMLImageElement) colorize(record.target);
+          continue;
         }
 
-        return result;
-    })();
-
-    function getShade() {
-        const key = GM_getValue(STORAGE_KEY, 'original');
-        return SHADES[key] || SHADES.original;
-    }
-
-    const initialShade = getShade();
-    let ROSE = initialShade.bg || '#ff007f';
-    let MODE_4_BACKGROUND = ROSE;
-    let MODE_5_BACKGROUND = ROSE;
-
-    const host = location.hostname.toLowerCase();
-
-    function normalizeHost(value) {
-        return value.toLowerCase().replace(/^www\./, '');
-    }
-
-    function matchesHost(domains) {
-        const currentHost = normalizeHost(host);
-
-        return domains.some(domain => {
-            const normalizedDomain = normalizeHost(domain);
-            return currentHost === normalizedDomain ||
-                currentHost.endsWith('.' + normalizedDomain);
-        });
-    }
-
-    const MODE_1_HOSTS = ['m.youtube.com'];
-    const MODE_6_HOSTS = ['youtube-nocookie.com','www.youtube.com'];
-    const MODE_5_HOSTS = ['archive.org','www.desktophut.com'];
-
-    const MODE_2_HOSTS = [
-        'www.xnxx.com','porngameshub.com','itch.io','www.xvideos.com',
-        'hanime.tv','hentaihaven.xxx','henvids.com','hentaiocean.com',
-        'e-hentai.org','hanime.red','www.fakku.net','hstream.moe',
-        'hentai2read.com','hentai.guru','www.hentai-foundry.com',
-        'myanimelist.net','haho.moe','hentai.io','www.porn.com',
-        'www.porndig.com','hentaihorizon.com','www.tiava.com','www.makeuseof.com',
-        'www.accuweather.com','www.meteoblue.com','meteofor.ro','www.bleepingcomputer.com',
-        'ziare.com','www.biziday.ro','newsweek.ro','www.ziuanews.ro',
-        'www.capital.ro','www.e-politic.ro','video.mediafax.ro',
-        'www.xda-developers.com', 'orchard.tomathouse.com','www.emag.ro',
-        'www.marcoser.ro','www.libertatea.ro','ipinfo.io','2ip.io',
-        'ipmeu.ro','checkip.me','ipaddress.to','whatsmyip.net','windows101tricks.com',
-        'myip-address.com','whatismyip.live','www.virustotal.com',
-        'github.com','proton.me','proton.com','www.pewresearch.org',
-        'breezevpn.com','www.bangkokpost.com','ublockdns.com','www.imdb.com',
-        'pornone.com','www.best-hentai-games.com','www.comdotgame.com',
-        'basilica.ro','ro.yourdoll.com','www.pornhub.com','wallpapers.com',
-        'www.pornhubpremium.com','www.joom.com','ro.urdolls.com','cinemap.ro',
-        'www.okazii.ro','www.shopmania.ro','www.sexshop-berceni.ro',
-        'zooporn.us.com','animalzooporn.rocks','analbestialitysex.com',
-        'dogzoofiliatube.fun','www.bilibili.tv','weawow.com','www.primevideo.com',
-        'hentaigames.app','www.ero-labs.com','hentakugames.com','animefire.com',
-        'noai.duckduckgo.com','duckduckgo.com','eroga.me','vnpocket.com','www.profm.ro',
-        'steamygamer.com','erogames.to','moeload.com','steam250.com','www.crunchyroll.com',
-        'hentakugames.net','www.h-suki.com','www.frianime.com','www.frianime1.com','anirip.ro',
-        'animecorner.me','geeki.ro','fortareata-otaku.moe','www.britannica.com',
-        'subs.ro','www.themoviedb.org','film-bun.ro','www.filmnow.ro','www.music-channel.ro',
-        'rainbow-love.ro','blogul-lui-atanase.ro','taramul-asiei.ro','youku.tv',
-        'pe-urmele-dragonului.com','povesti-din-istanbul.ro','anime-nexus.io',
-        'www.rapid7.com','www.passfab.com','www.webnots.com',
-    ];
-
-    const MODE_3_HOSTS = [
-        'www.libertatea.ro','www.allergyzen.ro','www.polti.ro',
-        'www.patulmeu.ro','www.agrinin.ro','www.plaiurimioritice.ro',
-        'www.academia.edu','www.cel.ro','adblocktester.pages.dev',
-
-    ];
-
-    const MODE_4_HOSTS = [
-        'stiripesurse.ro','www.stiripesurse.ro','blogul-lui-gian.ro',
-        'superadblocktest.com','getblocktest.com','manga-kids.com',
-        'impervert.com','erogames.com','mopoga.com',
-        'www.desktophut.com','duck.ai','www.digionline.ro',
-    ];
-
-    const isMode6 = matchesHost(MODE_6_HOSTS);
-    const isMode5 = !isMode6 && matchesHost(MODE_5_HOSTS);
-
-    const THEME = {
-        mode: initialShade.dark ? 1 : 0,
-        brightness: 100,
-        contrast: 80,
-        sepia: 0,
-        darkSchemeBackgroundColor: ROSE,
-        darkSchemeTextColor: initialShade.text || '#ffffff',
-        lightSchemeBackgroundColor: ROSE,
-        lightSchemeTextColor: initialShade.text || '#ffffff'
-    };
-
-    function mode2CSS() {
-        const text = getShade().text || '#ffffff';
-        return `
-            :root {
-                color-scheme: ${getShade().dark ? 'dark' : 'light'} !important;
-                background: ${ROSE} !important;
-                color: ${text} !important;
-            }
-            html, body {
-                background: ${ROSE} !important;
-                background-color: ${ROSE} !important;
-                color: ${text} !important;
-            }
-            body * { border-color: ${getShade().dark ? '#70435c' : '#c8aab4'} !important; }
-            body :not(img):not(video):not(canvas):not(iframe):not(svg):not(path) {
-                color: ${text} !important;
-                background-color: transparent !important;
-            }
-            body, main, article, section, header, footer, nav, aside,
-            [role="main"], [role="dialog"], .container, .content, .card,
-            .panel, .modal, .dropdown-menu, .popover {
-                background-color: ${ROSE} !important;
-            }
-            input, textarea, select, button {
-                background: ${ROSE} !important;
-                color: ${text} !important;
-                border: 1px solid ${text} !important;
-            }
-            img, video, canvas, iframe, svg, picture {
-                background-color: transparent !important;
-            }
-            ::selection { background: ${ROSE} !important; color: ${text} !important; }
-        `;
-    }
-
-    function mode4CSS() {
-        const text = getShade().text || '#ffffff';
-        return `
-            :root, html {
-                color-scheme: ${getShade().dark ? 'dark' : 'light'} !important;
-                background-color: ${ROSE} !important;
-            }
-            body, main, article, section, header, footer, nav, aside,
-            [role="main"] { background-color: ${MODE_4_BACKGROUND} !important; }
-            body { color: ${text} !important; }
-            body *:not(img):not(video):not(canvas):not(iframe):not(svg):not(path) {
-                color: ${text} !important;
-                -webkit-text-fill-color: ${text} !important;
-                border-color: ${text} !important;
-            }
-            img, video, canvas, iframe, picture, svg { background-color: transparent !important; }
-            input, textarea, select, button {
-                background-color: ${ROSE} !important;
-                color: ${text} !important;
-                -webkit-text-fill-color: ${text} !important;
-            }
-            a, a * { color: ${text} !important; -webkit-text-fill-color: ${text} !important; }
-            ::selection { background: ${ROSE} !important; color: ${text} !important; }
-        `;
-    }
-
-    function mode5CSS() {
-        const text = getShade().text || '#ffffff';
-        return `
-            :host {
-                color-scheme: ${getShade().dark ? 'dark' : 'light'} !important;
-                background-color: ${MODE_5_BACKGROUND} !important;
-                color: ${text} !important;
-            }
-            :host, :host(*) {
-                background-color: ${MODE_5_BACKGROUND} !important;
-                color: ${text} !important;
-                border-color: ${text} !important;
-            }
-            *:not(img):not(video):not(canvas):not(iframe):not(svg):not(path):not(picture) {
-                background-color: ${MODE_5_BACKGROUND} !important;
-                color: ${text} !important;
-                border-color: ${text} !important;
-            }
-            a, a * { color: ${text} !important; }
-            input, textarea, select, button {
-                background-color: ${ROSE} !important;
-                color: ${text} !important;
-            }
-            img, video, canvas, iframe, svg, picture { background-color: transparent !important; }
-            ::selection { background: ${ROSE} !important; color: ${text} !important; }
-        `;
-    }
-
-    function mode6CSS() {
-        const text = getShade().text || '#ffffff';
-        return `
-            :root {
-                color-scheme: ${getShade().dark ? 'dark' : 'light'} !important;
-                --yt-spec-base-background: ${ROSE} !important;
-                --yt-spec-raised-background: ${ROSE} !important;
-                --yt-spec-menu-background: ${ROSE} !important;
-                --yt-spec-general-background-a: ${ROSE} !important;
-                --yt-spec-general-background-b: ${ROSE} !important;
-                --yt-spec-general-background-c: ${ROSE} !important;
-                --yt-spec-badge-chip-background: ${ROSE} !important;
-                --yt-spec-brand-background-primary: ${ROSE} !important;
-                --yt-spec-brand-background-secondary: ${ROSE} !important;
-            }
-            html, body, ytd-app, #content, #page-manager, ytd-page-manager,
-            #masthead-container, ytd-masthead, ytd-browse,
-            ytd-two-column-browse-results-renderer, ytd-watch-flexy,
-            #columns, #primary, #secondary, #below,
-            ytd-mini-guide-renderer, ytd-guide-renderer, ytd-guide,
-            ytd-rich-grid-renderer, ytd-rich-item-renderer,
-            ytd-video-renderer, ytd-compact-video-renderer,
-            ytd-comments, ytd-engagement-panel-section-list-renderer {
-                background-color: ${ROSE} !important;
-            }
-            ytd-app, #content, #page-manager, ytd-page-manager { color: ${text} !important; }
-            ytd-watch-flexy #ytd-player, ytd-player, #movie_player,
-            .html5-video-container, video.html5-main-video {
-                background-color: #000000 !important;
-            }
-            a, a yt-formatted-string, #video-title, #title, #video-title-link {
-                color: ${text} !important;
-            }
-            input, textarea, ytd-searchbox, #search-input {
-                background-color: ${ROSE} !important;
-                color: ${text} !important;
-            }
-            ::selection { background-color: ${text} !important; color: ${ROSE} !important; }
-        `;
-    }
-
-    function isLightBackground(color) {
-        const values = color.match(/[\d.]+/g);
-        if (!values || values.length < 3) return false;
-
-        const [r, g, b] = values.slice(0, 3).map(Number);
-        const alpha = values.length >= 4 ? Number(values[3]) : 1;
-        return alpha >= 0.15 &&
-            (0.2126 * r + 0.7152 * g + 0.0722 * b) > 155;
-    }
-
-    function isMediaOrInsideMedia(el) {
-        return el.matches('img, video, canvas, picture, svg, iframe, object, embed') ||
-            Boolean(el.closest('img, video, canvas, picture, svg, iframe, object, embed'));
-    }
-
-    function colorBackground(el, marker, color) {
-        if (!(el instanceof Element) || el.hasAttribute(marker)) return;
-        if (isMediaOrInsideMedia(el)) return;
-
-        if (isLightBackground(getComputedStyle(el).backgroundColor)) {
-            el.setAttribute(marker, '1');
-            el.style.setProperty('background-color', color, 'important');
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== Node.ELEMENT_NODE) continue;
+          if (node instanceof HTMLImageElement) colorize(node);
+          else processTree(node);
         }
-    }
-
-    function scan(root, marker = MARK, color = ROSE) {
-        if (root instanceof Element) colorBackground(root, marker, color);
-        root.querySelectorAll?.('*').forEach(el => colorBackground(el, marker, color));
-    }
-
-    function installPersistentStyle(id, cssProvider) {
-        const addStyle = () => {
-            let style = document.getElementById(id);
-            if (!style) {
-                style = document.createElement('style');
-                style.id = id;
-                (document.head || document.documentElement).appendChild(style);
-            }
-            style.textContent = cssProvider();
-        };
-
-        addStyle();
-        new MutationObserver(addStyle).observe(document.documentElement, {
-            childList: true,
-            subtree: true
-        });
-    }
-
-    function installStyle(target, id, css) {
-        if (!target) return;
-
-        let style = target.querySelector?.(`#${id}`);
-        if (!style) {
-            style = document.createElement('style');
-            style.id = id;
-            if (target instanceof Document) {
-                (target.head || target.documentElement)?.appendChild(style);
-            } else {
-                target.appendChild(style);
-            }
-        }
-        style.textContent = css;
-    }
-
-    function startMode4() {
-        installPersistentStyle('tm-pink-mode-4-stiripesurse', mode4CSS);
-        scan(document.documentElement, MODE_4_MARK, MODE_4_BACKGROUND);
-
-        new MutationObserver(records => {
-            for (const record of records) {
-                if (record.type === 'childList') {
-                    for (const node of record.addedNodes) {
-                        if (node.nodeType === Node.ELEMENT_NODE) {
-                            scan(node, MODE_4_MARK, MODE_4_BACKGROUND);
-                        }
-                    }
-                } else if (record.target instanceof Element) {
-                    colorBackground(record.target, MODE_4_MARK, MODE_4_BACKGROUND);
-                }
-            }
-        }).observe(document.documentElement, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ['class', 'style']
-        });
-    }
-
-    function installMode5InRoot(root) {
-        if (root) installStyle(root, 'tm-pink-mode-5-archive-shadow', mode5CSS());
-    }
-
-    function scanOpenShadowRoots(root) {
-        if (!root) return;
-
-        if (root instanceof Element && root.shadowRoot) {
-            installMode5InRoot(root.shadowRoot);
-            scanOpenShadowRoots(root.shadowRoot);
-        }
-
-        if (root instanceof ShadowRoot) installMode5InRoot(root);
-
-        root.querySelectorAll?.('*').forEach(element => {
-            if (element.shadowRoot) {
-                installMode5InRoot(element.shadowRoot);
-                scanOpenShadowRoots(element.shadowRoot);
-            }
-        });
-    }
-
-    function startMode5() {
-        installStyle(document, 'tm-pink-mode-5-archive-document', mode5CSS());
-        scanOpenShadowRoots(document);
-
-        if (Element.prototype.attachShadow) {
-            const originalAttachShadow = Element.prototype.attachShadow;
-            Element.prototype.attachShadow = function(init) {
-                const shadowRoot = originalAttachShadow.call(this, init);
-                if (init && init.mode === 'open') installMode5InRoot(shadowRoot);
-                return shadowRoot;
-            };
-        }
-
-        new MutationObserver(records => {
-            for (const record of records) {
-                for (const node of record.addedNodes) {
-                    if (node.nodeType === Node.ELEMENT_NODE) scanOpenShadowRoots(node);
-                }
-            }
-        }).observe(document.documentElement, { childList: true, subtree: true });
-    }
-
-    function startMode6() {
-        installStyle(document, 'tm-rose-mode-6-video-sites', mode6CSS());
-        new MutationObserver(() => {
-            if (!document.getElementById('tm-rose-mode-6-video-sites')) {
-                installStyle(document, 'tm-rose-mode-6-video-sites', mode6CSS());
-            }
-        }).observe(document.documentElement, { childList: true, subtree: true });
-    }
-
-    function applyMode() {
-        const shade = getShade();
-        if (matchesHost(MODE_1_HOSTS)) {
-            THEME.mode = shade.dark ? 1 : 0;
-            THEME.darkSchemeBackgroundColor = ROSE;
-            THEME.lightSchemeBackgroundColor = ROSE;
-            THEME.darkSchemeTextColor = shade.text;
-            THEME.lightSchemeTextColor = shade.text;
-            DarkReader.enable(THEME);
-            return;
-        }
-
-        // Nu se aplică nicio culoare: pagina rămâne în aspectul ei original.
-        if (shade.original) return;
-
-        const useMode4 = !isMode6 && !isMode5 && matchesHost(MODE_4_HOSTS);
-        const useMode2 = !isMode6 && !isMode5 && !useMode4 &&
-            matchesHost(MODE_2_HOSTS);
-        const useMode3 = !isMode6 && !isMode5 && !useMode4 && !useMode2 &&
-            matchesHost(MODE_3_HOSTS);
-
-        if (isMode6) return startMode6();
-        if (isMode5) return startMode5();
-        if (useMode4) return startMode4();
-
-        if (useMode2) {
-            installPersistentStyle('tm-aggressive-pink-mode', mode2CSS);
-            return;
-        }
-
-        if (useMode3) {
-            scan(document.documentElement);
-            new MutationObserver(records => {
-                for (const record of records) {
-                    for (const node of record.addedNodes) {
-                        if (node.nodeType === Node.ELEMENT_NODE) scan(node);
-                    }
-                }
-            }).observe(document.documentElement, { childList: true, subtree: true });
-            return;
-        }
-
-        THEME.mode = shade.dark ? 1 : 0;
-        THEME.darkSchemeBackgroundColor = ROSE;
-        THEME.lightSchemeBackgroundColor = ROSE;
-        THEME.darkSchemeTextColor = shade.text;
-        THEME.lightSchemeTextColor = shade.text;
-        DarkReader.enable(THEME);
-    }
-
-    function addShadeSelector() {
-        const currentHost = normalizeHost(location.hostname);
-        const isDuckDuckGo =
-            currentHost === 'duckduckgo.com' ||
-            currentHost.endsWith('.duckduckgo.com');
-
-        if (!isDuckDuckGo || !document.documentElement) return;
-        if (document.getElementById('tm-rose-selector-host')) return;
-
-        const hostElement = document.createElement('div');
-        hostElement.id = 'tm-rose-selector-host';
-        hostElement.style.cssText =
-            'position:fixed;right:14px;bottom:14px;z-index:2147483647;';
-
-        const shadow = hostElement.attachShadow({ mode: 'open' });
-        const style = document.createElement('style');
-        style.textContent = `
-            .panel {
-                display:flex; align-items:center; gap:8px; padding:8px 10px;
-                border:1px solid #999; border-radius:9px; background:#fff;
-                color:#222; box-shadow:0 2px 10px rgba(0,0,0,.2);
-                font:13px/1.3 system-ui,sans-serif;
-            }
-            label { white-space:nowrap; }
-            select {
-                max-width:210px; padding:5px 7px; border:1px solid #888;
-                border-radius:6px; background:#fff; color:#222; font:inherit;
-            }
-            @media (max-width:480px) {
-                .panel { gap:5px; padding:7px; font-size:12px; }
-                select { max-width:165px; }
-            }
-        `;
-
-        const panel = document.createElement('div');
-        panel.className = 'panel';
-
-        const label = document.createElement('label');
-        label.htmlFor = 'tm-rose-shade-select';
-        label.textContent = 'Nuanță globală';
-
-        const select = document.createElement('select');
-        select.id = 'tm-rose-shade-select';
-        select.setAttribute('aria-label', 'Alege nuanța globală');
-
-        for (const [key, shade] of Object.entries(SHADES)) {
-            const option = document.createElement('option');
-            option.value = key;
-            option.textContent = shade.label;
-            select.appendChild(option);
-        }
-
-        select.value = GM_getValue(STORAGE_KEY, 'original');
-
-        select.addEventListener('change', () => {
-            GM_setValue(STORAGE_KEY, select.value);
-            location.reload();
-        });
-
-        panel.append(label, select);
-        shadow.append(style, panel);
-        document.documentElement.appendChild(hostElement);
-    }
-
-    function start() {
-        applyMode();
-        addShadeSelector();
-
-        const currentHost = normalizeHost(location.hostname);
-        const isDuckDuckGo =
-            currentHost === 'duckduckgo.com' ||
-            currentHost.endsWith('.duckduckgo.com');
-
-        if (isDuckDuckGo) {
-            new MutationObserver(addShadeSelector).observe(document.documentElement, {
-                childList: true,
-                subtree: true
-            });
-        }
-    }
-
-    GM_addValueChangeListener(STORAGE_KEY, (_name, oldValue, newValue) => {
-        if (newValue !== oldValue) location.reload();
+      }
     });
 
-    if (document.documentElement) {
-        start();
-    } else {
-        document.addEventListener('DOMContentLoaded', start, { once: true });
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['src', 'srcset']
+    });
+  }
+
+  const host = location.hostname.toLowerCase();
+  const showPanel = host === 'duckduckgo.com' || host.endsWith('.duckduckgo.com');
+
+  if (showPanel) createPanel();
+
+  processTree(document);
+  observeRoot(document);
+
+  function createPanel() {
+    if (document.querySelector('#tm-universal-color-host')) return;
+
+    const panelHost = document.createElement('div');
+    panelHost.id = 'tm-universal-color-host';
+
+    // Poziția este pusă pe elementul exterior, în afara stilurilor paginii.
+    panelHost.style.setProperty('all', 'initial', 'important');
+    panelHost.style.setProperty('position', 'fixed', 'important');
+    panelHost.style.setProperty('z-index', '2147483647', 'important');
+    panelHost.style.setProperty('left', '12px', 'important');
+    panelHost.style.setProperty('bottom', '18px', 'important');
+    panelHost.style.setProperty('top', 'auto', 'important');
+    panelHost.style.setProperty('right', 'auto', 'important');
+    panelHost.style.setProperty('display', 'block', 'important');
+
+    document.documentElement.appendChild(panelHost);
+
+    const shadow = panelHost.attachShadow({ mode: 'open' });
+
+    shadow.innerHTML = `
+      <style>
+        :host { all: initial; }
+        * { box-sizing: border-box; font-family: Arial, sans-serif; }
+
+        #panel {
+          display: block;
+          color: #111;
+          font: 14px Arial, sans-serif;
+          color-scheme: light;
+          touch-action: none;
+        }
+
+        #open {
+          all: initial;
+          box-sizing: border-box;
+          display: block;
+          border-radius: 50%;
+          background: #fff;
+          color: #111;
+          border: 1px solid #888;
+          box-shadow: 0 2px 8px #0005;
+          text-align: center;
+          cursor: grab;
+          touch-action: none;
+          user-select: none;
+        }
+
+        #content {
+          display: none;
+          box-sizing: border-box;
+          width: 290px;
+          max-height: 65vh;
+          overflow: auto;
+          margin-bottom: 8px;
+          padding: 12px;
+          background: #fff;
+          color: #111;
+          border: 1px solid #aaa;
+          border-radius: 10px;
+          box-shadow: 0 3px 14px #0005;
+          touch-action: pan-y;
+        }
+
+        #heading { font-weight: bold; margin-bottom: 8px; }
+        #help { font-size: 11px; margin: 0 0 8px; color: #444; }
+
+        #toggle {
+          margin: 0 0 10px;
+          padding: 6px 10px;
+          border: 1px solid #aaa;
+          border-radius: 6px;
+          background: #f3f4f6;
+          color: #111;
+          cursor: pointer;
+        }
+
+        .tm-color-row {
+          display: grid;
+          grid-template-columns: 68px repeat(10, minmax(0, 1fr));
+          align-items: center;
+          gap: 4px;
+          margin: 9px 0;
+        }
+
+        .tm-color-name { font-size: 12px; }
+
+        .tm-color-swatch {
+          appearance: none;
+          -webkit-appearance: none;
+          width: 100%;
+          height: 24px;
+          min-width: 0;
+          padding: 0;
+          border: 1px solid #777;
+          border-radius: 4px;
+          cursor: pointer;
+        }
+
+        .tm-color-swatch:hover {
+          transform: scale(1.08);
+          z-index: 1;
+        }
+
+        .tm-color-swatch.tm-selected {
+          outline: 3px solid #111;
+          outline-offset: 2px;
+          box-shadow: 0 0 0 3px #fff;
+          transform: scale(1.08);
+        }
+      </style>
+
+      <div id="panel">
+        <button type="button" id="open" aria-label="Deschide paleta">🎨</button>
+        <div id="content">
+          <div id="heading">Culoarea imaginilor</div>
+          <div id="help">Apasă butonul pentru a deschide/închide paleta și a schimba mărimea.</div>
+          <button type="button" id="toggle">Pornit</button>
+          <div id="palette"></div>
+        </div>
+      </div>
+    `;
+
+    const content = shadow.querySelector('#content');
+    const openButton = shadow.querySelector('#open');
+    const palette = shadow.querySelector('#palette');
+    const toggleButton = shadow.querySelector('#toggle');
+
+    function updateToggleButton() {
+      toggleButton.textContent = isEnabled ? 'Pornit' : 'Oprit';
+      toggleButton.setAttribute('aria-pressed', String(isEnabled));
     }
+
+    function updateSelectedSwatch() {
+      shadow.querySelectorAll('.tm-color-swatch').forEach(button => {
+        const selected = button.dataset.color === selectedColor;
+        button.classList.toggle('tm-selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+    }
+
+    function refreshAllImages() {
+      selectedColor = GM_getValue(STORAGE_KEY, '');
+      isEnabled = GM_getValue(ACTIVE_KEY, true);
+      processTree(document);
+      updateToggleButton();
+      updateSelectedSwatch();
+    }
+
+    function applyButtonSize() {
+      const size = SIZES[sizeIndex];
+      openButton.style.width = `${size}px`;
+      openButton.style.height = `${size}px`;
+      openButton.style.fontSize = `${Math.round(size * 0.5)}px`;
+    }
+
+    for (const [name, shades] of Object.entries(PALETTE)) {
+      const row = document.createElement('div');
+      row.className = 'tm-color-row';
+
+      const label = document.createElement('span');
+      label.className = 'tm-color-name';
+      label.textContent = name;
+      row.appendChild(label);
+
+      shades.forEach((color, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'tm-color-swatch';
+
+        // Culoarea este atribuită direct fiecărui pătrat din paletă.
+        button.style.setProperty('background-color', color, 'important');
+        button.dataset.color = color;
+        button.title = `${name}, nuanța ${index + 1}: ${color}`;
+        button.setAttribute('aria-label', button.title);
+
+        button.addEventListener('click', () => {
+          selectedColor = color;
+          isEnabled = true;
+          GM_setValue(STORAGE_KEY, color);
+          GM_setValue(ACTIVE_KEY, true);
+          refreshAllImages();
+        });
+
+        row.appendChild(button);
+      });
+
+      palette.appendChild(row);
+    }
+
+    let contentIsOpen = false;
+
+    function setPanelOpen(open) {
+      contentIsOpen = open;
+      content.style.display = open ? 'block' : 'none';
+    }
+
+    let dragState = null;
+    let movedDuringDrag = false;
+    let suppressNextClick = false;
+
+    openButton.addEventListener('pointerdown', event => {
+      if (event.button !== undefined && event.button !== 0) return;
+
+      const rect = panelHost.getBoundingClientRect();
+      dragState = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startLeft: rect.left,
+        startTop: rect.top
+      };
+      movedDuringDrag = false;
+
+      try {
+        openButton.setPointerCapture(event.pointerId);
+      } catch (_) {}
+
+      event.preventDefault();
+    });
+
+    openButton.addEventListener('pointermove', event => {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+
+      const deltaX = event.clientX - dragState.startX;
+      const deltaY = event.clientY - dragState.startY;
+
+      if (Math.abs(deltaX) > 4 || Math.abs(deltaY) > 4) {
+        movedDuringDrag = true;
+      }
+      if (!movedDuringDrag) return;
+
+      const maxLeft = Math.max(0, window.innerWidth - panelHost.offsetWidth);
+      const maxTop = Math.max(0, window.innerHeight - panelHost.offsetHeight);
+      const left = Math.min(maxLeft, Math.max(0, dragState.startLeft + deltaX));
+      const top = Math.min(maxTop, Math.max(0, dragState.startTop + deltaY));
+
+      panelHost.style.setProperty('left', `${left}px`, 'important');
+      panelHost.style.setProperty('top', `${top}px`, 'important');
+      panelHost.style.setProperty('right', 'auto', 'important');
+      panelHost.style.setProperty('bottom', 'auto', 'important');
+    });
+
+    function finishDrag(event) {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+
+      if (movedDuringDrag) {
+        suppressNextClick = true;
+        const rect = panelHost.getBoundingClientRect();
+        GM_setValue(POSITION_KEY, { left: rect.left, top: rect.top });
+      }
+      dragState = null;
+    }
+
+    openButton.addEventListener('pointerup', finishDrag);
+    openButton.addEventListener('pointercancel', finishDrag);
+
+    openButton.addEventListener('click', event => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
+      sizeIndex = (sizeIndex + 1) % SIZES.length;
+      GM_setValue(SIZE_KEY, sizeIndex);
+      applyButtonSize();
+      setPanelOpen(!contentIsOpen);
+    });
+
+    toggleButton.addEventListener('click', () => {
+      isEnabled = !isEnabled;
+      GM_setValue(ACTIVE_KEY, isEnabled);
+      refreshAllImages();
+    });
+
+    const savedPosition = GM_getValue(POSITION_KEY, null);
+
+    if (
+      savedPosition &&
+      Number.isFinite(savedPosition.left) &&
+      Number.isFinite(savedPosition.top)
+    ) {
+      panelHost.style.setProperty('left', `${Math.max(0, savedPosition.left)}px`, 'important');
+      panelHost.style.setProperty('top', `${Math.max(0, savedPosition.top)}px`, 'important');
+      panelHost.style.setProperty('right', 'auto', 'important');
+      panelHost.style.setProperty('bottom', 'auto', 'important');
+    }
+
+    applyButtonSize();
+    updateToggleButton();
+    updateSelectedSwatch();
+  }
 })();

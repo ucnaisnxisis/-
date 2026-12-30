@@ -176,7 +176,7 @@
         'ipmeu.ro','checkip.me','ipaddress.to','whatsmyip.net','windows101tricks.com',
         'myip-address.com','whatismyip.live','www.virustotal.com','amazon.com','sparkforautism.org',
         'github.com','proton.me', 'proton.com','www.pewresearch.org','bandcamp.com',
-        'breezevpn.com','www.bangkokpost.com','ublockdns.com','www.imdb.com',
+        'breezevpn.com','www.bangkokpost.com','ublockdns.com','www.imdb.com',adblocktester.pages.dev,
         'pornone.com','www.best-hentai-games.com','www.comdotgame.com','seventwelvethirty.jp',
         'basilica.ro','ro.yourdoll.com','www.pornhub.com','wallpapers.com','www.autismparentingmagazine.com',
         'www.pornhubpremium.com','www.joom.com','ro.urdolls.com','cinemap.ro',
@@ -201,7 +201,7 @@
     const MODE_3_HOSTS = [
         'www.libertatea.ro','www.allergyzen.ro','www.polti.ro',
         'www.patulmeu.ro','www.agrinin.ro','www.plaiurimioritice.ro',
-        'www.academia.edu','www.cel.ro','adblocktester.pages.dev'
+        'www.academia.edu','www.cel.ro',
     ];
 
     const MODE_4_HOSTS = [

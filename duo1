@@ -5,6 +5,10 @@
 ! Warning: Experimental New, for Chromium, Gecko and Adblockers. If doesn't work good, Try: cleanweb-gecko; cleanweb-duo and cleanweb-ch (Limit 1,99 MB rules)
 
 antiadblockcore.com$domain=pahe.ink
+cdn.trackjs.com/agent/v3/latest/t.js
+testhangar.com##banner_ad
+testhangar.com##.banner_ad
+testhangar.com###banner_ad
 ||cookieconsent.^
 ||cookie-banner.^
 ||cookie-law-info.^

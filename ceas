@@ -1,393 +1,491 @@
 // ==UserScript==
-// @name         Ceas local izolat, mutabil și redimensionabil
+// @name         Ceas local — Modul normal și forțat
 // @namespace    local-clock
-// @version      7.0
-// @description  Ceas local real, cu scalare, culori și fundal ajustabile
+// @version      17.0
+// @description  Ceas cu setări globale pentru Modul 1 și setări separate pentru Modul 2.
 // @match        *://*/*
+// @run-at       document-idle
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @run-at       document-idle
 // ==/UserScript==
 
 (() => {
   'use strict';
 
-  const ID = 'tm-isolated-local-clock';
-  if (document.getElementById(ID)) return;
+  // Domenii fără https://, www. sau cale.
+  // Se potrivesc automat și subdomeniile, de exemplu m.youtube.com.
+  const FORCE_DOMAINS = [
+    'youtube.com',
+    // 'exemplu.ro',
+  ];
+
+  const hostname = location.hostname.toLowerCase();
+  const forcedMode = FORCE_DOMAINS.some(item => {
+    const domain = item.toLowerCase().replace(/^www\./, '');
+    return hostname === domain || hostname.endsWith(`.${domain}`);
+  });
+
+  // Modul 1 are setări globale. Modul 2 are setări independente.
+  const STORAGE_KEY = forcedMode
+    ? 'local-clock-settings-mode2'
+    : 'local-clock-settings-mode1-global';
+
+  // Cheia folosită de versiunea anterioară a scriptului.
+  const LEGACY_STORAGE_KEY = 'local-clock-v16';
 
   const defaults = {
-    x: null,
-    y: null,
-    panelX: null,
-    panelY: null,
     textColor: '#ffffff',
-    bgColor: '#141414',
-    opacity: 0.88,
-    scale: 1
+    backgroundColor: '#111111',
+    opacity: 0.85,
+    scale: 1,
+    clockX: null,
+    clockY: null,
+    panelX: null,
+    panelY: null
   };
-  const settings = { ...defaults, ...GM_getValue('clockSettings', {}) };
 
-  const host = document.createElement('div');
-  host.id = ID;
-  host.style.setProperty('all', 'initial', 'important');
-  host.style.setProperty('position', 'fixed', 'important');
-  host.style.setProperty('z-index', '2147483647', 'important');
-  host.style.setProperty('width', 'max-content', 'important');
-  host.style.setProperty('height', 'max-content', 'important');
+  function loadSettings() {
+    let storedSettings = GM_getValue(STORAGE_KEY, null);
 
-  if (settings.x === null || settings.y === null) {
-    host.style.setProperty('right', '10px', 'important');
-    host.style.setProperty('bottom', '10px', 'important');
-  } else {
-    host.style.setProperty('left', `${settings.x}px`, 'important');
-    host.style.setProperty('top', `${settings.y}px`, 'important');
-    host.style.setProperty('right', 'auto', 'important');
-    host.style.setProperty('bottom', 'auto', 'important');
+    // Preia o singură dată setările vechi pentru modul activ,
+    // dacă nu există încă setări în stocarea nouă.
+    if (storedSettings === null) {
+      try {
+        storedSettings = JSON.parse(
+          localStorage.getItem(LEGACY_STORAGE_KEY) || 'null'
+        );
+      } catch (_) {
+        storedSettings = null;
+      }
+
+      if (storedSettings && typeof storedSettings === 'object') {
+        GM_setValue(STORAGE_KEY, storedSettings);
+      }
+    }
+
+    const result = {
+      ...defaults,
+      ...(storedSettings && typeof storedSettings === 'object'
+        ? storedSettings
+        : {})
+    };
+
+    // Limitează valoarea salvată la intervalul permis.
+    const savedScale = Number(result.scale);
+    result.scale = Number.isFinite(savedScale)
+      ? Math.min(6, Math.max(0.5, savedScale))
+      : defaults.scale;
+
+    return result;
   }
 
-  (document.documentElement || document.body).appendChild(host);
-  const shadow = host.attachShadow({ mode: 'open' });
+  let settings = loadSettings();
 
-  shadow.innerHTML = `
-    <style>
-      *, *::before, *::after {
-        box-sizing: border-box !important;
-        font-family: Arial, sans-serif !important;
-        line-height: 1.4 !important;
-      }
+  let panelIsOpen = false;
+  let suppressNextClockClick = false;
 
-      #box {
-        position: relative !important;
-        display: flex !important;
-        align-items: center !important;
-        padding: calc(7px * var(--clock-scale)) calc(10px * var(--clock-scale)) !important;
-        border-radius: 8px !important;
-        font-size: calc(13px * var(--clock-scale)) !important;
-        user-select: none !important;
-        touch-action: none !important;
-        white-space: nowrap !important;
-        cursor: move !important;
-        box-shadow: none !important;
-        outline: none !important;
-      }
+  const clock = document.createElement('div');
+  clock.id = 'local-clock-widget';
+  clock.setAttribute('data-local-clock', '1');
 
-      #time {
-        display: inline-block !important;
-      }
+  const panel = document.createElement('div');
+  panel.id = 'local-clock-panel';
+  panel.setAttribute('data-local-clock', '1');
 
-      .resize-handle {
-        position: absolute !important;
-        width: 20px !important;
-        height: 20px !important;
-        background: transparent !important;
-        touch-action: none !important;
-        z-index: 2 !important;
-      }
-      .nw { left: -7px !important; top: -7px !important; cursor: nwse-resize !important; }
-      .ne { right: -7px !important; top: -7px !important; cursor: nesw-resize !important; }
-      .sw { left: -7px !important; bottom: -7px !important; cursor: nesw-resize !important; }
-      .se { right: -7px !important; bottom: -7px !important; cursor: nwse-resize !important; }
+  const panelHeader = document.createElement('div');
+  panelHeader.textContent = 'Setări ceas';
 
-      #panel {
-        position: fixed !important;
-        z-index: 2147483647 !important;
-        display: none;
-        width: 230px !important;
-        padding: 0 12px 12px !important;
-        border: 1px solid #aaa !important;
-        border-radius: 8px !important;
-        background: #fff !important;
-        color: #111 !important;
-        box-shadow: 0 2px 12px rgba(0,0,0,.35) !important;
-        font-size: 14px !important;
-        white-space: normal !important;
-      }
-
-      #bar {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: space-between !important;
-        margin: 0 -12px 10px !important;
-        padding: 8px 12px !important;
-        border-radius: 8px 8px 0 0 !important;
-        background: #eee !important;
-        color: #111 !important;
-        cursor: move !important;
-        touch-action: none !important;
-        user-select: none !important;
-      }
-
-      #close {
-        border: 0 !important;
-        background: transparent !important;
-        color: #111 !important;
-        font-size: 18px !important;
-        cursor: pointer !important;
-      }
-
-      #panel label {
-        display: block !important;
-        margin: 0 0 8px !important;
-      }
-
-      #panel input { vertical-align: middle !important; }
-      #panel input[type="range"] { width: 120px !important; }
-    </style>
-
-    <div id="box">
-      <span id="time"></span>
-      <div class="resize-handle nw" data-corner="nw"></div>
-      <div class="resize-handle ne" data-corner="ne"></div>
-      <div class="resize-handle sw" data-corner="sw"></div>
-      <div class="resize-handle se" data-corner="se"></div>
-    </div>
-
-    <div id="panel">
-      <div id="bar">
-        <span>Setări ceas</span>
-        <button id="close" type="button" aria-label="Închide">×</button>
-      </div>
-      <label>Culoare text: <input id="textColor" type="color"></label>
-      <label>Culoare fundal: <input id="bgColor" type="color"></label>
-      <label>Transparență:
-        <input id="opacity" type="range" min="0" max="1" step="0.01">
-      </label>
-    </div>
-  `;
-
-  const $ = selector => shadow.querySelector(selector);
-  const box = $('#box');
-  const time = $('#time');
-  const panel = $('#panel');
-  const closeButton = $('#close');
-
-  for (const type of [
-    'pointerdown', 'pointerup', 'pointermove',
-    'pointercancel', 'click', 'dblclick', 'touchstart', 'touchend'
-  ]) {
-    shadow.addEventListener(type, event => event.stopPropagation());
+  function saveSettings() {
+    try {
+      GM_setValue(STORAGE_KEY, settings);
+    } catch (_) {}
   }
 
-  function save() {
-    GM_setValue('clockSettings', settings);
+  function setImportant(element, property, value) {
+    element.style.setProperty(property, value, 'important');
   }
 
-  function applyStyle() {
-    const r = parseInt(settings.bgColor.slice(1, 3), 16);
-    const g = parseInt(settings.bgColor.slice(3, 5), 16);
-    const b = parseInt(settings.bgColor.slice(5, 7), 16);
+  function colorWithOpacity(color, opacity) {
+    const hex = String(color).replace('#', '');
 
-    box.style.setProperty('--clock-scale', String(settings.scale), 'important');
-    box.style.setProperty('color', settings.textColor, 'important');
-    box.style.setProperty(
+    if (!/^[0-9a-fA-F]{6}$/.test(hex)) {
+      return color;
+    }
+
+    const red = parseInt(hex.slice(0, 2), 16);
+    const green = parseInt(hex.slice(2, 4), 16);
+    const blue = parseInt(hex.slice(4, 6), 16);
+
+    return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
+  }
+
+  function applyBaseStyles(element) {
+    setImportant(element, 'all', 'initial');
+    setImportant(element, 'position', 'fixed');
+    setImportant(element, 'z-index', forcedMode ? '2147483647' : '10000');
+    setImportant(element, 'display', 'block');
+    setImportant(element, 'visibility', 'visible');
+    setImportant(element, 'pointer-events', 'auto');
+    setImportant(element, 'box-sizing', 'border-box');
+    setImportant(element, 'font-family', 'Arial, sans-serif');
+    setImportant(element, 'transform', 'none');
+    setImportant(element, 'clip', 'auto');
+    setImportant(element, 'clip-path', 'none');
+  }
+
+  function setDefaultClockPosition() {
+    setImportant(clock, 'top', '16px');
+    setImportant(clock, 'right', '16px');
+    setImportant(clock, 'left', 'auto');
+    setImportant(clock, 'bottom', 'auto');
+  }
+
+  function applyClockStyles() {
+    applyBaseStyles(clock);
+
+    setImportant(clock, 'padding', '9px 12px');
+    setImportant(clock, 'border', '0');
+    setImportant(clock, 'box-shadow', 'none');
+    setImportant(clock, 'border-radius', '8px');
+    setImportant(clock, 'white-space', 'nowrap');
+    setImportant(clock, 'font-size', '14px');
+    setImportant(clock, 'line-height', '1.4');
+    setImportant(clock, 'cursor', 'move');
+    setImportant(clock, 'user-select', 'none');
+    setImportant(clock, 'color', settings.textColor);
+    setImportant(
+      clock,
       'background-color',
-      `rgba(${r}, ${g}, ${b}, ${settings.opacity})`,
-      'important'
+      colorWithOpacity(settings.backgroundColor, settings.opacity)
     );
+
+    // Scalarea este disponibilă până la 6× în ambele moduri.
+    setImportant(clock, 'transform', `scale(${settings.scale})`);
+    setImportant(clock, 'transform-origin', 'top right');
+
+    if (
+      Number.isFinite(settings.clockX) &&
+      Number.isFinite(settings.clockY)
+    ) {
+      setImportant(clock, 'left', `${settings.clockX}px`);
+      setImportant(clock, 'top', `${settings.clockY}px`);
+      setImportant(clock, 'right', 'auto');
+      setImportant(clock, 'bottom', 'auto');
+    } else {
+      setDefaultClockPosition();
+    }
   }
 
-  function update() {
-    time.textContent = new Intl.DateTimeFormat(undefined, {
+  function applyPanelStyles() {
+    applyBaseStyles(panel);
+
+    setImportant(panel, 'width', '290px');
+    setImportant(panel, 'min-height', '220px');
+    setImportant(panel, 'max-height', '80vh');
+    setImportant(panel, 'padding', '13px');
+    setImportant(panel, 'overflow', 'auto');
+    setImportant(panel, 'resize', 'none');
+    setImportant(panel, 'border', '0');
+    setImportant(panel, 'box-shadow', 'none');
+    setImportant(panel, 'border-radius', '9px');
+    setImportant(panel, 'font-size', '13px');
+    setImportant(panel, 'line-height', '1.45');
+    setImportant(panel, 'color', settings.textColor);
+    setImportant(
+      panel,
+      'background-color',
+      colorWithOpacity(settings.backgroundColor, settings.opacity)
+    );
+    setImportant(panel, 'cursor', 'default');
+    setImportant(panel, 'display', panelIsOpen ? 'block' : 'none');
+
+    if (Number.isFinite(settings.panelX) && Number.isFinite(settings.panelY)) {
+      setImportant(panel, 'left', `${settings.panelX}px`);
+      setImportant(panel, 'top', `${settings.panelY}px`);
+      setImportant(panel, 'right', 'auto');
+      setImportant(panel, 'bottom', 'auto');
+    } else {
+      setImportant(panel, 'top', '68px');
+      setImportant(panel, 'right', '16px');
+      setImportant(panel, 'left', 'auto');
+      setImportant(panel, 'bottom', 'auto');
+    }
+  }
+
+  function updateClockText() {
+    const now = new Date();
+
+    const date = now.toLocaleDateString(undefined, {
       year: 'numeric',
       month: '2-digit',
-      day: '2-digit',
+      day: '2-digit'
+    });
+
+    const time = now.toLocaleTimeString(undefined, {
       hour: '2-digit',
       minute: '2-digit',
-      second: '2-digit',
-      hour12: false
-    }).format(new Date());
+      second: '2-digit'
+    });
+
+    clock.textContent = `${date} ${time}`;
   }
 
-  function togglePanel() {
-    if (panel.style.display === 'block') {
-      panel.style.display = 'none';
+  function addColorSetting(labelText, key) {
+    const label = document.createElement('label');
+    label.textContent = labelText;
+
+    setImportant(label, 'display', 'block');
+    setImportant(label, 'margin', '8px 0 3px');
+    setImportant(label, 'color', settings.textColor);
+
+    const input = document.createElement('input');
+    input.type = 'color';
+    input.value = settings[key];
+
+    setImportant(input, 'width', '48px');
+    setImportant(input, 'height', '28px');
+
+    input.addEventListener('input', () => {
+      settings[key] = input.value;
+      saveSettings();
+      refreshStyles();
+    });
+
+    panel.append(label, input);
+  }
+
+  function addRangeSetting(labelText, key, min, max, step) {
+    const label = document.createElement('label');
+
+    setImportant(label, 'display', 'block');
+    setImportant(label, 'margin', '8px 0 3px');
+    setImportant(label, 'color', settings.textColor);
+
+    const title = document.createElement('span');
+    title.textContent = `${labelText}: `;
+
+    const valueText = document.createElement('span');
+    valueText.textContent = String(settings[key]);
+
+    label.append(title, valueText);
+
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = String(min);
+    input.max = String(max);
+    input.step = String(step);
+    input.value = String(settings[key]);
+
+    setImportant(input, 'display', 'block');
+    setImportant(input, 'width', '100%');
+
+    input.addEventListener('input', () => {
+      settings[key] = Number(input.value);
+      valueText.textContent = input.value;
+      saveSettings();
+      refreshStyles();
+    });
+
+    panel.append(label, input);
+  }
+
+  function buildPanel() {
+    panel.replaceChildren();
+
+    setImportant(panelHeader, 'display', 'block');
+    setImportant(panelHeader, 'font-weight', 'bold');
+    setImportant(panelHeader, 'padding', '2px 0 8px');
+    setImportant(panelHeader, 'cursor', 'move');
+    setImportant(panelHeader, 'user-select', 'none');
+    setImportant(panelHeader, 'color', settings.textColor);
+
+    panel.appendChild(panelHeader);
+
+    addColorSetting('Culoare text', 'textColor');
+    addColorSetting('Culoare fundal', 'backgroundColor');
+    addRangeSetting('Opacitate', 'opacity', 0, 1, 0.05);
+    addRangeSetting('Scalare dată și oră', 'scale', 0.5, 6, 0.1);
+
+    const resetButton = document.createElement('button');
+    resetButton.type = 'button';
+    resetButton.textContent = 'Resetează poziția';
+
+    setImportant(resetButton, 'display', 'block');
+    setImportant(resetButton, 'margin-top', '12px');
+    setImportant(resetButton, 'padding', '6px 9px');
+    setImportant(resetButton, 'color', settings.textColor);
+    setImportant(resetButton, 'background-color', '#444');
+    setImportant(resetButton, 'border', '0');
+    setImportant(resetButton, 'border-radius', '4px');
+    setImportant(resetButton, 'cursor', 'pointer');
+
+    resetButton.addEventListener('click', event => {
+      event.stopPropagation();
+
+      settings.clockX = null;
+      settings.clockY = null;
+      settings.panelX = null;
+      settings.panelY = null;
+
+      saveSettings();
+      applyClockStyles();
+      applyPanelStyles();
+    });
+
+    panel.appendChild(resetButton);
+
+    const modeText = document.createElement('div');
+    modeText.textContent = forcedMode
+      ? 'Modul 2 — forțat'
+      : 'Modul 1 — normal';
+
+    setImportant(modeText, 'margin-top', '9px');
+    setImportant(modeText, 'font-size', '11px');
+    setImportant(modeText, 'opacity', '0.8');
+    panel.appendChild(modeText);
+  }
+
+  function refreshStyles() {
+    applyClockStyles();
+    applyPanelStyles();
+
+    panel.querySelectorAll('label').forEach(label => {
+      setImportant(label, 'color', settings.textColor);
+    });
+
+    setImportant(panelHeader, 'color', settings.textColor);
+  }
+
+  clock.addEventListener('click', event => {
+    event.stopPropagation();
+
+    if (suppressNextClockClick) {
+      suppressNextClockClick = false;
       return;
     }
 
-    panel.style.setProperty(
-      'left',
-      settings.panelX === null ? '10px' : `${settings.panelX}px`,
-      'important'
-    );
-    panel.style.setProperty(
-      'top',
-      settings.panelY === null ? '10px' : `${settings.panelY}px`,
-      'important'
-    );
-    panel.style.setProperty('right', 'auto', 'important');
-    panel.style.display = 'block';
-  }
-
-  $('#textColor').value = settings.textColor;
-  $('#bgColor').value = settings.bgColor;
-  $('#opacity').value = String(settings.opacity);
-
-  $('#textColor').addEventListener('input', event => {
-    settings.textColor = event.target.value;
-    applyStyle();
-    save();
+    panelIsOpen = !panelIsOpen;
+    setImportant(panel, 'display', panelIsOpen ? 'block' : 'none');
   });
 
-  $('#bgColor').addEventListener('input', event => {
-    settings.bgColor = event.target.value;
-    applyStyle();
-    save();
-  });
-
-  $('#opacity').addEventListener('input', event => {
-    settings.opacity = Number(event.target.value);
-    applyStyle();
-    save();
-  });
-
-  closeButton.addEventListener('click', event => {
-    event.preventDefault();
-    event.stopPropagation();
-    panel.style.display = 'none';
-  });
-
-  function makeDraggable(target, element, savePosition, onClick) {
-    let drag = null;
+  function makeDraggable(element, kind) {
+    let activePointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let originalX = 0;
+    let originalY = 0;
     let moved = false;
 
-    target.addEventListener('pointerdown', event => {
-      if (event.target.closest('#close')) return;
-      if (event.target.closest('.resize-handle')) return;
+    element.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
+      if (kind === 'panel' && event.target !== panelHeader) return;
 
-      const rect = element.getBoundingClientRect();
-      drag = {
-        dx: event.clientX - rect.left,
-        dy: event.clientY - rect.top,
-        startX: event.clientX,
-        startY: event.clientY
-      };
+      const target = kind === 'panel' ? panel : clock;
+      const rect = target.getBoundingClientRect();
+
+      activePointerId = event.pointerId;
+      startX = event.clientX;
+      startY = event.clientY;
+      originalX = rect.left;
+      originalY = rect.top;
       moved = false;
 
       try {
-        target.setPointerCapture(event.pointerId);
+        element.setPointerCapture(activePointerId);
       } catch (_) {}
 
       event.preventDefault();
     });
 
-    target.addEventListener('pointermove', event => {
-      if (!drag) return;
+    element.addEventListener('pointermove', event => {
+      if (event.pointerId !== activePointerId) return;
 
-      if (
-        Math.abs(event.clientX - drag.startX) > 5 ||
-        Math.abs(event.clientY - drag.startY) > 5
-      ) {
-        moved = true;
-      }
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+
+      if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+
+      const target = kind === 'panel' ? panel : clock;
+      const rect = target.getBoundingClientRect();
 
       const x = Math.max(
         0,
-        Math.min(innerWidth - element.offsetWidth, event.clientX - drag.dx)
+        Math.min(window.innerWidth - Math.min(rect.width, 40), originalX + dx)
       );
+
       const y = Math.max(
         0,
-        Math.min(innerHeight - element.offsetHeight, event.clientY - drag.dy)
+        Math.min(window.innerHeight - Math.min(rect.height, 25), originalY + dy)
       );
 
-      element.style.setProperty('left', `${x}px`, 'important');
-      element.style.setProperty('top', `${y}px`, 'important');
-      element.style.setProperty('right', 'auto', 'important');
-      element.style.setProperty('bottom', 'auto', 'important');
+      setImportant(target, 'left', `${x}px`);
+      setImportant(target, 'top', `${y}px`);
+      setImportant(target, 'right', 'auto');
+      setImportant(target, 'bottom', 'auto');
     });
 
-    target.addEventListener('pointerup', () => {
-      if (!drag) return;
+    function finishDrag(event) {
+      if (event.pointerId !== activePointerId) return;
 
-      const wasMoved = moved;
-      drag = null;
+      try {
+        element.releasePointerCapture(activePointerId);
+      } catch (_) {}
 
-      if (wasMoved) {
-        savePosition(element.getBoundingClientRect());
-      } else if (onClick) {
-        onClick();
+      activePointerId = null;
+
+      if (!moved) return;
+
+      if (kind === 'clock') {
+        suppressNextClockClick = true;
+        setTimeout(() => {
+          suppressNextClockClick = false;
+        }, 0);
+
+        const rect = clock.getBoundingClientRect();
+        settings.clockX = rect.left;
+        settings.clockY = rect.top;
+        saveSettings();
+      } else {
+        const rect = panel.getBoundingClientRect();
+        settings.panelX = rect.left;
+        settings.panelY = rect.top;
+        saveSettings();
       }
+    }
+
+    element.addEventListener('pointerup', finishDrag);
+    element.addEventListener('pointercancel', finishDrag);
+  }
+
+  function install() {
+    if (!document.documentElement) {
+      setTimeout(install, 50);
+      return;
+    }
+
+    if (!clock.isConnected) document.documentElement.appendChild(clock);
+    if (!panel.isConnected) document.documentElement.appendChild(panel);
+
+    applyClockStyles();
+    applyPanelStyles();
+    buildPanel();
+    updateClockText();
+
+    makeDraggable(clock, 'clock');
+    makeDraggable(panel, 'panel');
+
+    setInterval(updateClockText, 250);
+
+    const observer = new MutationObserver(() => {
+      if (!clock.isConnected) document.documentElement.appendChild(clock);
+      if (!panel.isConnected) document.documentElement.appendChild(panel);
     });
 
-    target.addEventListener('pointercancel', () => {
-      drag = null;
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true
     });
   }
 
-  makeDraggable(
-    box,
-    host,
-    rect => {
-      settings.x = Math.round(rect.left);
-      settings.y = Math.round(rect.top);
-      save();
-    },
-    togglePanel
-  );
-
-  makeDraggable($('#bar'), panel, rect => {
-    settings.panelX = Math.round(rect.left);
-    settings.panelY = Math.round(rect.top);
-    save();
-  });
-
-  // Tragerea oricărui colț scalează întregul ceas: dată și oră simultan.
-  shadow.querySelectorAll('.resize-handle').forEach(handle => {
-    let resize = null;
-
-    handle.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return;
-
-      event.preventDefault();
-      event.stopPropagation();
-
-      const rect = box.getBoundingClientRect();
-      resize = {
-        corner: handle.dataset.corner,
-        startX: event.clientX,
-        startY: event.clientY,
-        startScale: settings.scale,
-        startWidth: rect.width,
-        startHeight: rect.height
-      };
-
-      try {
-        handle.setPointerCapture(event.pointerId);
-      } catch (_) {}
-    });
-
-    handle.addEventListener('pointermove', event => {
-      if (!resize) return;
-
-      const horizontal =
-        resize.corner.includes('e')
-          ? event.clientX - resize.startX
-          : resize.startX - event.clientX;
-
-      const vertical =
-        resize.corner.includes('s')
-          ? event.clientY - resize.startY
-          : resize.startY - event.clientY;
-
-      const change = (horizontal + vertical) / 2;
-      const scaleChange = change / Math.max(resize.startWidth, resize.startHeight);
-      settings.scale = Math.max(0.6, Math.min(4, resize.startScale * (1 + scaleChange)));
-
-      applyStyle();
-    });
-
-    handle.addEventListener('pointerup', () => {
-      if (!resize) return;
-      resize = null;
-      save();
-    });
-
-    handle.addEventListener('pointercancel', () => {
-      resize = null;
-    });
-  });
-
-  applyStyle();
-  update();
-  setInterval(update, 1000);
+  install();
 })();

@@ -92,6 +92,17 @@
 ##.consent_accept_all
 ##consent_accept_all
 ##.exitButton
+##.cookie-settings
+##[href="#"]
+##[href="./privacy-policy"]
+##.hhs-side-menu__footer
+###cc-main
+[href="/awards"]
+[href="/rewards"]
+[href="/consent"]
+[href="/ads"]
+[href="/antiadblock"]
+[href="/anti-adblock"]
 ##.main.age-disclaimer-modal > .content > p
 ##.main.age-disclaimer-modal > .logo-wrapper
 ###exitButton

@@ -4,6 +4,13 @@
 ! Info: Personal use, non-comercial, no-copyright claim, individual
 ! Warning: Discontinued in 2026! But usefull. Experimental for Chromium, Gecko and Adblockers. If doesn't work good, Try: cleanweb-gecko; cleanweb-chromium and cleanweb-pi (Limit 1,99 MB rules, github >> Try clewanweb-duo1)
 
+||fingerprintjs.com
+||fingerprintjs.co
+||fingerprintjs.xyz
+||fingerprintjs.org
+||fingerprintjs.net
+||fingerprintjs.to
+||fingerprintjs.io
 ||fpjs.io^$script,domain=adblocktesters.com
 ||anime-nexus.io/media/logo/ep_bg_an_revelion_2027.png$image
 chat.mistral.ai##[href="https://legal.mistral.ai/terms/privacy-policy"]

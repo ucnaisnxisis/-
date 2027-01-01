@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Colorizare universală a imaginilor
 // @namespace    local.universal-image-colorizer
-// @version      9.0.0
-// @description  Colorează imaginile cu palete, mod Aura și nuanțe personalizate.
+// @version      10.0.0
+// @description  Colorează imaginile și videoclipurile cu palete, mod Normal/Aura și nuanțe personalizate.
 // @match        *://*/*
 // @run-at       document-idle
 // @grant        GM_getValue
@@ -19,6 +19,7 @@
   const POSITION_KEY = 'tm-universal-color-panel-position';
   const SIZE_KEY = 'tm-universal-color-button-size';
   const CUSTOM_KEY = 'tm-universal-custom-colors';
+  const DEFAULT_COLOR = '#ef4444';
   const SIZES = [36, 46, 60];
 
   const PALETTE = {
@@ -36,15 +37,20 @@
     'Mov':        ['#f3e8ff', '#e9d5ff', '#d8b4fe', '#c084fc', '#a855f7', '#9333ea', '#7e22ce', '#6b21a8', '#581c87', '#3b0764']
   };
 
-  let selectedColor = GM_getValue(STORAGE_KEY, '');
+  let selectedColor = GM_getValue(STORAGE_KEY, DEFAULT_COLOR);
   let isEnabled = GM_getValue(ACTIVE_KEY, true);
-  let colorMode = GM_getValue(MODE_KEY, 'aura');
+  let colorMode = GM_getValue(MODE_KEY, 'normal');
   let sizeIndex = Number(GM_getValue(SIZE_KEY, 1));
   let customColors = GM_getValue(CUSTOM_KEY, []);
 
+  if (!/^#[0-9a-fA-F]{6}$/.test(selectedColor)) selectedColor = DEFAULT_COLOR;
   if (!Array.isArray(customColors)) customColors = [];
-  if (!['aura', 'normal'].includes(colorMode)) colorMode = 'aura';
-  if (!Number.isInteger(sizeIndex) || sizeIndex < 0 || sizeIndex >= SIZES.length) sizeIndex = 1;
+  if (!['aura', 'normal'].includes(colorMode)) colorMode = 'normal';
+  if (!Number.isInteger(sizeIndex) || sizeIndex < 0 || sizeIndex >= SIZES.length) {
+    sizeIndex = 1;
+  }
+
+  GM_setValue(STORAGE_KEY, selectedColor);
 
   const filtersByRoot = new WeakMap();
   const observedRoots = new WeakSet();
@@ -52,6 +58,7 @@
   function ensureFilter(root, color, mode) {
     const assetRoot = root instanceof Document ? root.documentElement : root;
     const doc = root.ownerDocument || document;
+
     if (!assetRoot) return null;
 
     let map = filtersByRoot.get(assetRoot);
@@ -66,7 +73,8 @@
     if (!assetRoot.querySelector('#tm-color-style')) {
       const style = doc.createElement('style');
       style.id = 'tm-color-style';
-      style.textContent = `img.${IMAGE_CLASS}{filter:var(--tm-image-filter)!important}`;
+      style.textContent =
+        `img.${IMAGE_CLASS},video.${IMAGE_CLASS}{filter:var(--tm-image-filter)!important}`;
       assetRoot.appendChild(style);
     }
 
@@ -76,7 +84,9 @@
       svg.id = 'tm-color-svg';
       svg.setAttribute('aria-hidden', 'true');
       svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
-      svg.innerHTML = '<defs></defs>';
+
+      const defs = doc.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      svg.appendChild(defs);
       assetRoot.appendChild(svg);
     }
 
@@ -109,33 +119,44 @@
     return id;
   }
 
-  function colorize(img) {
-    if (!(img instanceof HTMLImageElement)) return;
+  function isMediaElement(element) {
+    return element instanceof HTMLImageElement ||
+           element instanceof HTMLVideoElement;
+  }
+
+  function colorize(media) {
+    if (!isMediaElement(media)) return;
 
     if (!selectedColor || !isEnabled) {
-      img.classList.remove(IMAGE_CLASS);
-      img.style.removeProperty('--tm-image-filter');
+      media.classList.remove(IMAGE_CLASS);
+      media.style.removeProperty('--tm-image-filter');
       return;
     }
 
-    const root = img.getRootNode();
+    const root = media.getRootNode();
     if (!(root instanceof Document || root instanceof ShadowRoot)) return;
 
     const id = ensureFilter(root, selectedColor, colorMode);
     if (!id) return;
-    img.style.setProperty('--tm-image-filter', `url("#${id}")`);
-    img.classList.add(IMAGE_CLASS);
+
+    media.style.setProperty('--tm-image-filter', `url("#${id}")`);
+    media.classList.add(IMAGE_CLASS);
   }
 
   function processTree(root) {
     if (!root) return;
-    if (root instanceof HTMLImageElement) return colorize(root);
 
-    root.querySelectorAll?.('img').forEach(colorize);
-    root.querySelectorAll?.('*').forEach(el => {
-      if (el.shadowRoot) {
-        observeRoot(el.shadowRoot);
-        processTree(el.shadowRoot);
+    if (isMediaElement(root)) {
+      colorize(root);
+      return;
+    }
+
+    root.querySelectorAll?.('img, video').forEach(colorize);
+
+    root.querySelectorAll?.('*').forEach(element => {
+      if (element.shadowRoot) {
+        observeRoot(element.shadowRoot);
+        processTree(element.shadowRoot);
       }
     });
   }
@@ -144,29 +165,44 @@
     if (!root || observedRoots.has(root)) return;
     observedRoots.add(root);
 
-    new MutationObserver(records => {
+    const observer = new MutationObserver(records => {
       for (const record of records) {
         if (record.type === 'attributes') {
-          if (record.target instanceof HTMLImageElement) colorize(record.target);
+          if (isMediaElement(record.target)) colorize(record.target);
           continue;
         }
+
         for (const node of record.addedNodes) {
           if (node.nodeType !== Node.ELEMENT_NODE) continue;
-          node instanceof HTMLImageElement ? colorize(node) : processTree(node);
+
+          if (isMediaElement(node)) colorize(node);
+          else processTree(node);
         }
       }
-    }).observe(root, {
+    });
+
+    observer.observe(root, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['src', 'srcset']
+      attributeFilter: ['src', 'srcset', 'poster']
     });
   }
 
-  processTree(document);
+  function rescanPage() {
+    processTree(document);
+  }
+
+  rescanPage();
   observeRoot(document);
 
-  if (location.hostname === 'duckduckgo.com' || location.hostname.endsWith('.duckduckgo.com')) {
+  // Rescanează periodic: site-urile dinamice pot schimba imaginile după încărcare.
+  window.setInterval(rescanPage, 2000);
+
+  if (
+    location.hostname === 'duckduckgo.com' ||
+    location.hostname.endsWith('.duckduckgo.com')
+  ) {
     createPanel();
   }
 
@@ -175,7 +211,8 @@
 
     const host = document.createElement('div');
     host.id = 'tm-universal-color-host';
-    host.style.cssText = 'all:initial!important;position:fixed!important;z-index:2147483647!important;left:12px!important;bottom:18px!important;top:auto!important;right:auto!important;display:block!important';
+    host.style.cssText =
+      'all:initial!important;position:fixed!important;z-index:2147483647!important;left:12px!important;bottom:18px!important;top:auto!important;right:auto!important;display:block!important';
     document.documentElement.appendChild(host);
 
     const shadow = host.attachShadow({ mode: 'open' });
@@ -211,7 +248,7 @@
           <div id="heading">Culoarea imaginilor</div>
           <div id="help">Alege o culoare, apoi folosește Aura sau colorizarea normală.</div>
           <button type="button" class="action" id="toggle">Pornit</button>
-          <button type="button" class="action" id="mode">Mod: Aura</button>
+          <button type="button" class="action" id="mode">Mod: Normal</button>
           <div id="palette"></div>
           <div id="customSection">
             <div id="customTitle">Paleta personalizată</div>
@@ -256,43 +293,31 @@
       const x = c * (1 - Math.abs((h / 60) % 2 - 1));
       const m = v - c;
       let rgb;
+
       if (h < 60) rgb = [c, x, 0];
       else if (h < 120) rgb = [x, c, 0];
       else if (h < 180) rgb = [0, c, x];
       else if (h < 240) rgb = [0, x, c];
       else if (h < 300) rgb = [x, 0, c];
       else rgb = [c, 0, x];
-      return '#' + rgb.map(n => Math.round((n + m) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
-    }
 
-    function updateCustomColor(saveAsCustom = false) {
-      const color = hsvToHex(hue, saturation, Number(brightness.value) / 100);
-      hexInput.value = color;
-      preview.style.backgroundColor = color;
-      selectedColor = color;
-      isEnabled = true;
-      GM_setValue(STORAGE_KEY, color);
-      GM_setValue(ACTIVE_KEY, true);
-      processTree(document);
-      updateButtons();
-
-      if (saveAsCustom && !customColors.includes(color)) {
-        customColors.push(color);
-        GM_setValue(CUSTOM_KEY, customColors);
-        renderCustomColors();
-      }
+      return '#' + rgb
+        .map(n => Math.round((n + m) * 255).toString(16).padStart(2, '0'))
+        .join('')
+        .toUpperCase();
     }
 
     function updateButtons() {
       const toggle = $('#toggle');
       const mode = $('#mode');
+
       toggle.textContent = isEnabled ? 'Pornit' : 'Oprit';
       toggle.setAttribute('aria-pressed', String(isEnabled));
       mode.textContent = colorMode === 'aura' ? 'Mod: Aura' : 'Mod: Normal';
       mode.setAttribute('aria-pressed', String(colorMode === 'aura'));
 
       shadow.querySelectorAll('.tm-color-swatch,.custom-swatch').forEach(button => {
-        const selected = button.dataset.color === selectedColor;
+        const selected = button.dataset.color.toLowerCase() === selectedColor.toLowerCase();
         button.classList.toggle('tm-selected', selected);
         button.setAttribute('aria-pressed', String(selected));
       });
@@ -303,8 +328,26 @@
       isEnabled = true;
       GM_setValue(STORAGE_KEY, selectedColor);
       GM_setValue(ACTIVE_KEY, true);
-      processTree(document);
+      rescanPage();
       updateButtons();
+    }
+
+    function updateCustomColor(saveAsCustom = false) {
+      const color = hsvToHex(
+        hue,
+        saturation,
+        Number(brightness.value) / 100
+      );
+
+      hexInput.value = color;
+      preview.style.backgroundColor = color;
+      chooseColor(color);
+
+      if (saveAsCustom && !customColors.includes(color)) {
+        customColors.push(color);
+        GM_setValue(CUSTOM_KEY, customColors);
+        renderCustomColors();
+      }
     }
 
     function addSwatch(container, color, title, custom = false) {
@@ -322,17 +365,24 @@
     for (const [name, shades] of Object.entries(PALETTE)) {
       const row = document.createElement('div');
       row.className = 'tm-color-row';
+
       const label = document.createElement('span');
       label.className = 'tm-color-name';
       label.textContent = name;
       row.appendChild(label);
-      shades.forEach((color, i) => addSwatch(row, color, `${name}, nuanța ${i + 1}: ${color}`));
+
+      shades.forEach((color, i) => {
+        addSwatch(row, color, `${name}, nuanța ${i + 1}: ${color}`);
+      });
+
       $('#palette').appendChild(row);
     }
 
     function renderCustomColors() {
       customContainer.replaceChildren();
-      customColors.forEach(color => addSwatch(customContainer, color, `Nuanță personalizată ${color}`, true));
+      customColors.forEach(color => {
+        addSwatch(customContainer, color, `Nuanță personalizată ${color}`, true);
+      });
       updateButtons();
     }
 
@@ -370,6 +420,7 @@
     function releaseWheel() {
       wheelPointerDown = false;
     }
+
     wheel.addEventListener('pointerup', releaseWheel);
     wheel.addEventListener('pointercancel', releaseWheel);
 
@@ -385,12 +436,7 @@
 
       value = value.toUpperCase();
       preview.style.backgroundColor = value;
-      selectedColor = value;
-      isEnabled = true;
-      GM_setValue(STORAGE_KEY, value);
-      GM_setValue(ACTIVE_KEY, true);
-      processTree(document);
-      updateButtons();
+      chooseColor(value);
     });
 
     $('#addColor').addEventListener('click', () => {
@@ -398,7 +444,9 @@
       if (!color.startsWith('#')) color = `#${color}`;
 
       if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
-        hexInput.setCustomValidity('Introdu un cod HEX valid, de exemplu #FF69B4.');
+        hexInput.setCustomValidity(
+          'Introdu un cod HEX valid, de exemplu #FF69B4.'
+        );
         hexInput.reportValidity();
         hexInput.setCustomValidity('');
         hexInput.focus();
@@ -415,14 +463,14 @@
     $('#toggle').addEventListener('click', () => {
       isEnabled = !isEnabled;
       GM_setValue(ACTIVE_KEY, isEnabled);
-      processTree(document);
+      rescanPage();
       updateButtons();
     });
 
     $('#mode').addEventListener('click', () => {
       colorMode = colorMode === 'aura' ? 'normal' : 'aura';
       GM_setValue(MODE_KEY, colorMode);
-      processTree(document);
+      rescanPage();
       updateButtons();
     });
 
@@ -433,14 +481,13 @@
       open.style.fontSize = `${Math.round(size * 0.5)}px`;
     }
 
-    // Apăsare scurtă: deschide/închide panoul și schimbă mărimea.
-    // Tragere: mută butonul fără să deschidă/închidă panoul.
     let drag = null;
     let moved = false;
     let ignoreClick = false;
 
     open.addEventListener('pointerdown', event => {
       if (event.button !== undefined && event.button !== 0) return;
+
       const rect = host.getBoundingClientRect();
       drag = {
         id: event.pointerId,
@@ -450,7 +497,11 @@
         top: rect.top
       };
       moved = false;
-      try { open.setPointerCapture(event.pointerId); } catch (_) {}
+
+      try {
+        open.setPointerCapture(event.pointerId);
+      } catch (_) {}
+
       event.preventDefault();
     });
 
@@ -459,11 +510,19 @@
 
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
+
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
       if (!moved) return;
 
-      const left = Math.max(0, Math.min(window.innerWidth - host.offsetWidth, drag.left + dx));
-      const top = Math.max(0, Math.min(window.innerHeight - host.offsetHeight, drag.top + dy));
+      const left = Math.max(
+        0,
+        Math.min(window.innerWidth - host.offsetWidth, drag.left + dx)
+      );
+      const top = Math.max(
+        0,
+        Math.min(window.innerHeight - host.offsetHeight, drag.top + dy)
+      );
+
       host.style.setProperty('left', `${left}px`, 'important');
       host.style.setProperty('top', `${top}px`, 'important');
       host.style.setProperty('right', 'auto', 'important');
@@ -472,11 +531,13 @@
 
     function finishDrag(event) {
       if (!drag || event.pointerId !== drag.id) return;
+
       if (moved) {
         ignoreClick = true;
         const rect = host.getBoundingClientRect();
         GM_setValue(POSITION_KEY, { left: rect.left, top: rect.top });
       }
+
       drag = null;
     }
 
@@ -494,11 +555,13 @@
       sizeIndex = (sizeIndex + 1) % SIZES.length;
       GM_setValue(SIZE_KEY, sizeIndex);
       applySize();
+
       panelOpen = !panelOpen;
       content.style.display = panelOpen ? 'block' : 'none';
     });
 
     const saved = GM_getValue(POSITION_KEY, null);
+
     if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
       host.style.setProperty('left', `${Math.max(0, saved.left)}px`, 'important');
       host.style.setProperty('top', `${Math.max(0, saved.top)}px`, 'important');

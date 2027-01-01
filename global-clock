@@ -1,0 +1,227 @@
+// ==UserScript==
+// @name         Ceasuri mondiale - overlay cu dată
+// @namespace    local.worldclock.overlay
+// @version      1.1
+// @description  Ora și data locală, plus ceasuri mondiale într-un overlay.
+// @match        *://*/*
+// @run-at       document-idle
+// @grant        none
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const places = [
+    // America de Nord
+    ['St. John’s, Canada', 'America/St_Johns'],
+    ['Halifax, Canada', 'America/Halifax'],
+    ['Toronto, Canada', 'America/Toronto'],
+    ['Winnipeg, Canada', 'America/Winnipeg'],
+    ['Edmonton, Canada', 'America/Edmonton'],
+    ['Vancouver, Canada', 'America/Vancouver'],
+    ['Whitehorse, Canada', 'America/Whitehorse'],
+    ['Nuuk, Groenlanda', 'America/Nuuk'],
+    ['Utqiagvik, Alaska', 'America/Anchorage'],
+    ['Los Angeles, SUA', 'America/Los_Angeles'],
+    ['Denver, SUA', 'America/Denver'],
+    ['Chicago, SUA', 'America/Chicago'],
+    ['New York, SUA', 'America/New_York'],
+    ['Phoenix, SUA', 'America/Phoenix'],
+    ['Anchorage, SUA', 'America/Anchorage'],
+    ['Honolulu, Hawaii', 'Pacific/Honolulu'],
+    ['Mexico City, Mexic', 'America/Mexico_City'],
+    ['Cancún, Mexic', 'America/Cancun'],
+    ['Havana, Cuba', 'America/Havana'],
+    ['Kingston, Jamaica', 'America/Jamaica'],
+    ['San José, Costa Rica', 'America/Costa_Rica'],
+    ['Panama City, Panama', 'America/Panama'],
+
+    // America Centrală și de Sud
+    ['Bogotá, Columbia', 'America/Bogota'],
+    ['Caracas, Venezuela', 'America/Caracas'],
+    ['Quito, Ecuador', 'America/Guayaquil'],
+    ['Lima, Peru', 'America/Lima'],
+    ['La Paz, Bolivia', 'America/La_Paz'],
+    ['Santiago, Chile', 'America/Santiago'],
+    ['Buenos Aires, Argentina', 'America/Argentina/Buenos_Aires'],
+    ['São Paulo, Brazilia', 'America/Sao_Paulo'],
+    ['Manaus, Brazilia', 'America/Manaus'],
+    ['Montevideo, Uruguay', 'America/Montevideo'],
+    ['Punta Arenas, Chile', 'America/Punta_Arenas'],
+    ['Ushuaia, Argentina', 'America/Argentina/Ushuaia'],
+
+    // Europa
+    ['Reykjavík, Islanda', 'Atlantic/Reykjavik'],
+    ['Londra, Regatul Unit', 'Europe/London'],
+    ['Lisabona, Portugalia', 'Europe/Lisbon'],
+    ['Dublin, Irlanda', 'Europe/Dublin'],
+    ['Paris, Franța', 'Europe/Paris'],
+    ['Madrid, Spania', 'Europe/Madrid'],
+    ['Berlin, Germania', 'Europe/Berlin'],
+    ['Roma, Italia', 'Europe/Rome'],
+    ['Amsterdam, Țările de Jos', 'Europe/Amsterdam'],
+    ['Stockholm, Suedia', 'Europe/Stockholm'],
+    ['Oslo, Norvegia', 'Europe/Oslo'],
+    ['Helsinki, Finlanda', 'Europe/Helsinki'],
+    ['Atena, Grecia', 'Europe/Athens'],
+    ['București, România', 'Europe/Bucharest'],
+    ['Chișinău, Moldova', 'Europe/Chisinau'],
+    ['Kyiv, Ucraina', 'Europe/Kyiv'],
+    ['Istanbul, Turcia', 'Europe/Istanbul'],
+    ['Moscova, Rusia', 'Europe/Moscow'],
+    ['Kaliningrad, Rusia', 'Europe/Kaliningrad'],
+    ['Samara, Rusia', 'Europe/Samara'],
+    ['Ekaterinburg, Rusia', 'Asia/Yekaterinburg'],
+
+    // Africa
+    ['Casablanca, Maroc', 'Africa/Casablanca'],
+    ['Alger, Algeria', 'Africa/Algiers'],
+    ['Tunis, Tunisia', 'Africa/Tunis'],
+    ['Cairo, Egipt', 'Africa/Cairo'],
+    ['Accra, Ghana', 'Africa/Accra'],
+    ['Lagos, Nigeria', 'Africa/Lagos'],
+    ['Dakar, Senegal', 'Africa/Dakar'],
+    ['Nairobi, Kenya', 'Africa/Nairobi'],
+    ['Addis Abeba, Etiopia', 'Africa/Addis_Ababa'],
+    ['Kampala, Uganda', 'Africa/Kampala'],
+    ['Johannesburg, Africa de Sud', 'Africa/Johannesburg'],
+    ['Cape Town, Africa de Sud', 'Africa/Johannesburg'],
+    ['Windhoek, Namibia', 'Africa/Windhoek'],
+    ['Antananarivo, Madagascar', 'Indian/Antananarivo'],
+    ['Port Louis, Mauritius', 'Indian/Mauritius'],
+
+    // Asia și Pacific
+    ['Dubai, EAU', 'Asia/Dubai'],
+    ['Teheran, Iran', 'Asia/Tehran'],
+    ['Karachi, Pakistan', 'Asia/Karachi'],
+    ['New Delhi, India', 'Asia/Kolkata'],
+    ['Dhaka, Bangladesh', 'Asia/Dhaka'],
+    ['Bangkok, Thailanda', 'Asia/Bangkok'],
+    ['Jakarta, Indonezia', 'Asia/Jakarta'],
+    ['Singapore', 'Asia/Singapore'],
+    ['Beijing, China', 'Asia/Shanghai'],
+    ['Tokyo, Japonia', 'Asia/Tokyo'],
+    ['Seul, Coreea de Sud', 'Asia/Seoul'],
+    ['Sydney, Australia', 'Australia/Sydney'],
+    ['Adelaide, Australia', 'Australia/Adelaide'],
+    ['Brisbane, Australia', 'Australia/Brisbane'],
+    ['Perth, Australia', 'Australia/Perth'],
+    ['Auckland, Noua Zeelandă', 'Pacific/Auckland'],
+    ['Fiji', 'Pacific/Fiji'],
+    ['Pago Pago, Samoa Americană', 'Pacific/Pago_Pago'],
+    ['Niue', 'Pacific/Niue'],
+    ['Baker și Howland, teritorii SUA', 'Etc/GMT+12'],
+
+    // Arctic: localități și stații din regiuni polare
+    ['Longyearbyen, Svalbard', 'Arctic/Longyearbyen'],
+    ['Tromsø, Norvegia', 'Europe/Oslo'],
+    ['Utqiagvik, Alaska', 'America/Anchorage'],
+    ['Nuuk, Groenlanda', 'America/Nuuk'],
+
+    // Antarctica: stațiile folosesc fusuri operaționale diferite
+    ['McMurdo, Antarctica', 'Pacific/Auckland'],
+    ['Amundsen–Scott, Polul Sud', 'Antarctica/McMurdo'],
+    ['Casey, Antarctica', 'Antarctica/Casey'],
+    ['Palmer, Antarctica', 'America/Argentina/Ushuaia']
+  ];
+
+  const host = document.createElement('div');
+  host.style.cssText =
+    'all:initial;position:fixed;z-index:2147483647;top:12px;right:12px;';
+  (document.documentElement || document.body).appendChild(host);
+
+  const root = host.attachShadow({ mode: 'open' });
+
+  root.innerHTML = `
+    <style>
+      * { box-sizing: border-box; }
+      #toggle {
+        border: 0; border-radius: 50%; width: 46px; height: 46px;
+        background: #202124; color: white; font: 25px sans-serif;
+        cursor: pointer; box-shadow: 0 2px 10px #0005;
+      }
+      #panel {
+        display: none; position: fixed; top: 66px; right: 0;
+        width: min(390px, calc(100vw - 24px)); max-height: 76vh;
+        overflow: auto; padding: 14px; border-radius: 12px;
+        background: #fff; color: #202124; font: 14px/1.4 sans-serif;
+        box-shadow: 0 4px 22px #0005; border: 1px solid #ccc;
+      }
+      #panel.open { display: block; }
+      h2 { font-size: 16px; margin: 0 0 8px; }
+      #local { font-weight: 700; margin-bottom: 10px; }
+      #list { display: grid; gap: 5px; }
+      .row {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto;
+        gap: 10px; padding: 6px 0; border-bottom: 1px solid #eee;
+      }
+      .place { overflow-wrap: anywhere; }
+      .time { text-align: right; font-variant-numeric: tabular-nums; }
+      .hint { font-size: 12px; color: #555; margin: 10px 0 0; }
+    </style>
+    <button id="toggle" title="Deschide ceasurile mondiale"
+            aria-label="Deschide ceasurile mondiale">☹</button>
+    <section id="panel" aria-label="Ceasuri mondiale">
+      <h2>Ceasuri mondiale</h2>
+      <div id="local"></div>
+      <div id="list"></div>
+      <p class="hint">Data și ora sunt calculate pentru fusul fiecărui loc.</p>
+    </section>
+  `;
+
+  const panel = root.querySelector('#panel');
+  root.querySelector('#toggle').addEventListener('click', () => {
+    panel.classList.toggle('open');
+    if (panel.classList.contains('open')) updateClocks();
+  });
+
+  const localFormatter = new Intl.DateTimeFormat('ro-RO', {
+    dateStyle: 'full',
+    timeStyle: 'medium'
+  });
+
+  const formatters = places.map(([name, zone]) => {
+    try {
+      return {
+        name,
+        formatter: new Intl.DateTimeFormat('ro-RO', {
+          timeZone: zone,
+          dateStyle: 'medium',
+          timeStyle: 'medium'
+        })
+      };
+    } catch {
+      return { name, formatter: null };
+    }
+  });
+
+  function updateClocks() {
+    const now = new Date();
+    root.querySelector('#local').textContent =
+      `Ora locală: ${localFormatter.format(now)}`;
+
+    const list = root.querySelector('#list');
+    list.replaceChildren();
+
+    for (const item of formatters) {
+      if (!item.formatter) continue;
+
+      const row = document.createElement('div');
+      row.className = 'row';
+
+      const place = document.createElement('span');
+      place.className = 'place';
+      place.textContent = item.name;
+
+      const time = document.createElement('span');
+      time.className = 'time';
+      time.textContent = item.formatter.format(now);
+
+      row.append(place, time);
+      list.appendChild(row);
+    }
+  }
+
+  updateClocks();
+  setInterval(updateClocks, 1000);
+})();

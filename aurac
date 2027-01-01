@@ -1,0 +1,513 @@
+// ==UserScript==
+// @name         Colorizare universală a imaginilor
+// @namespace    local.universal-image-colorizer
+// @version      9.0.0
+// @description  Colorează imaginile cu palete, mod Aura și nuanțe personalizate.
+// @match        *://*/*
+// @run-at       document-idle
+// @grant        GM_getValue
+// @grant        GM_setValue
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const IMAGE_CLASS = 'tm-universal-colored-image';
+  const STORAGE_KEY = 'tm-universal-image-color';
+  const ACTIVE_KEY = 'tm-universal-image-color-active';
+  const MODE_KEY = 'tm-universal-image-color-mode';
+  const POSITION_KEY = 'tm-universal-color-panel-position';
+  const SIZE_KEY = 'tm-universal-color-button-size';
+  const CUSTOM_KEY = 'tm-universal-custom-colors';
+  const SIZES = [36, 46, 60];
+
+  const PALETTE = {
+    'Roșu':       ['#fee2e2', '#fecaca', '#fca5a5', '#f87171', '#ef4444', '#dc2626', '#b91c1c', '#991b1b', '#7f1d1d', '#450a0a'],
+    'Portocaliu': ['#ffedd5', '#fed7aa', '#fdba74', '#fb923c', '#f97316', '#ea580c', '#c2410c', '#9a3412', '#7c2d12', '#431407'],
+    'Galben':     ['#fef9c3', '#fef08a', '#fde047', '#facc15', '#eab308', '#ca8a04', '#a16207', '#854d0e', '#713f12', '#422006'],
+    'Verde':      ['#dcfce7', '#bbf7d0', '#86efac', '#4ade80', '#22c55e', '#16a34a', '#15803d', '#166534', '#14532d', '#052e16'],
+    'Turcoaz':    ['#ccfbf1', '#99f6e4', '#5eead4', '#2dd4bf', '#14b8a6', '#0d9488', '#0f766e', '#115e59', '#134e4a', '#042f2e'],
+    'Cyan':       ['#cffafe', '#a5f3fc', '#67e8f9', '#22d3ee', '#06b6d4', '#0891b2', '#0e7490', '#155e75', '#164e63', '#083344'],
+    'Albastru':   ['#dbeafe', '#bfdbfe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#1e3a8a', '#172554'],
+    'Maro':       ['#f5e6d3', '#e8c9a0', '#d2a679', '#b98255', '#9a6338', '#7f4f24', '#663c1f', '#512e1b', '#3d2218', '#2a1712'],
+    'Purple':     ['#f3e8ff', '#e9d5ff', '#d8b4fe', '#c084fc', '#a855f7', '#9333ea', '#7e22ce', '#6b21a8', '#581c87', '#3b0764'],
+    'Roz':        ['#fce7f3', '#fbcfe8', '#f9a8d4', '#f472b6', '#ec4899', '#db2777', '#be185d', '#9d174d', '#831843', '#500724'],
+    'Gri':        ['#f8fafc', '#e2e8f0', '#cbd5e1', '#94a3b8', '#64748b', '#475569', '#334155', '#1e293b', '#0f172a', '#020617'],
+    'Mov':        ['#f3e8ff', '#e9d5ff', '#d8b4fe', '#c084fc', '#a855f7', '#9333ea', '#7e22ce', '#6b21a8', '#581c87', '#3b0764']
+  };
+
+  let selectedColor = GM_getValue(STORAGE_KEY, '');
+  let isEnabled = GM_getValue(ACTIVE_KEY, true);
+  let colorMode = GM_getValue(MODE_KEY, 'aura');
+  let sizeIndex = Number(GM_getValue(SIZE_KEY, 1));
+  let customColors = GM_getValue(CUSTOM_KEY, []);
+
+  if (!Array.isArray(customColors)) customColors = [];
+  if (!['aura', 'normal'].includes(colorMode)) colorMode = 'aura';
+  if (!Number.isInteger(sizeIndex) || sizeIndex < 0 || sizeIndex >= SIZES.length) sizeIndex = 1;
+
+  const filtersByRoot = new WeakMap();
+  const observedRoots = new WeakSet();
+
+  function ensureFilter(root, color, mode) {
+    const assetRoot = root instanceof Document ? root.documentElement : root;
+    const doc = root.ownerDocument || document;
+    if (!assetRoot) return null;
+
+    let map = filtersByRoot.get(assetRoot);
+    if (!map) {
+      map = new Map();
+      filtersByRoot.set(assetRoot, map);
+    }
+
+    const key = `${mode}:${color}`;
+    if (map.has(key)) return map.get(key);
+
+    if (!assetRoot.querySelector('#tm-color-style')) {
+      const style = doc.createElement('style');
+      style.id = 'tm-color-style';
+      style.textContent = `img.${IMAGE_CLASS}{filter:var(--tm-image-filter)!important}`;
+      assetRoot.appendChild(style);
+    }
+
+    let svg = assetRoot.querySelector('#tm-color-svg');
+    if (!svg) {
+      svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.id = 'tm-color-svg';
+      svg.setAttribute('aria-hidden', 'true');
+      svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+      svg.innerHTML = '<defs></defs>';
+      assetRoot.appendChild(svg);
+    }
+
+    const hex = color.slice(1);
+    const rgb = [
+      parseInt(hex.slice(0, 2), 16) / 255,
+      parseInt(hex.slice(2, 4), 16) / 255,
+      parseInt(hex.slice(4, 6), 16) / 255
+    ];
+    const id = `tm-filter-${mode}-${hex}`;
+    const filter = doc.createElementNS('http://www.w3.org/2000/svg', 'filter');
+    filter.id = id;
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+
+    const lum = [0.2126, 0.7152, 0.0722];
+    const rows = rgb.map(channel => {
+      const factor = mode === 'aura' ? 1 - channel : channel;
+      const offset = mode === 'aura' ? channel : 0;
+      return `${lum[0] * factor} ${lum[1] * factor} ${lum[2] * factor} 0 ${offset}`;
+    });
+    rows.push('0 0 0 1 0');
+
+    const matrix = doc.createElementNS('http://www.w3.org/2000/svg', 'feColorMatrix');
+    matrix.setAttribute('type', 'matrix');
+    matrix.setAttribute('values', rows.join('\n'));
+    filter.appendChild(matrix);
+    svg.querySelector('defs').appendChild(filter);
+
+    map.set(key, id);
+    return id;
+  }
+
+  function colorize(img) {
+    if (!(img instanceof HTMLImageElement)) return;
+
+    if (!selectedColor || !isEnabled) {
+      img.classList.remove(IMAGE_CLASS);
+      img.style.removeProperty('--tm-image-filter');
+      return;
+    }
+
+    const root = img.getRootNode();
+    if (!(root instanceof Document || root instanceof ShadowRoot)) return;
+
+    const id = ensureFilter(root, selectedColor, colorMode);
+    if (!id) return;
+    img.style.setProperty('--tm-image-filter', `url("#${id}")`);
+    img.classList.add(IMAGE_CLASS);
+  }
+
+  function processTree(root) {
+    if (!root) return;
+    if (root instanceof HTMLImageElement) return colorize(root);
+
+    root.querySelectorAll?.('img').forEach(colorize);
+    root.querySelectorAll?.('*').forEach(el => {
+      if (el.shadowRoot) {
+        observeRoot(el.shadowRoot);
+        processTree(el.shadowRoot);
+      }
+    });
+  }
+
+  function observeRoot(root) {
+    if (!root || observedRoots.has(root)) return;
+    observedRoots.add(root);
+
+    new MutationObserver(records => {
+      for (const record of records) {
+        if (record.type === 'attributes') {
+          if (record.target instanceof HTMLImageElement) colorize(record.target);
+          continue;
+        }
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== Node.ELEMENT_NODE) continue;
+          node instanceof HTMLImageElement ? colorize(node) : processTree(node);
+        }
+      }
+    }).observe(root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['src', 'srcset']
+    });
+  }
+
+  processTree(document);
+  observeRoot(document);
+
+  if (location.hostname === 'duckduckgo.com' || location.hostname.endsWith('.duckduckgo.com')) {
+    createPanel();
+  }
+
+  function createPanel() {
+    if (document.querySelector('#tm-universal-color-host')) return;
+
+    const host = document.createElement('div');
+    host.id = 'tm-universal-color-host';
+    host.style.cssText = 'all:initial!important;position:fixed!important;z-index:2147483647!important;left:12px!important;bottom:18px!important;top:auto!important;right:auto!important;display:block!important';
+    document.documentElement.appendChild(host);
+
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `
+      <style>
+        :host{all:initial}
+        *{box-sizing:border-box;font-family:Arial,sans-serif}
+        #panel{color:#111;font:14px Arial,sans-serif;color-scheme:light}
+        #open{all:initial;box-sizing:border-box;display:block;border-radius:50%;background:#fff;color:#111;border:1px solid #888;box-shadow:0 2px 8px #0005;text-align:center;cursor:grab;touch-action:none;user-select:none}
+        #content{display:none;width:310px;max-height:75vh;overflow:auto;margin-bottom:8px;padding:12px;background:#fff;color:#111;border:1px solid #aaa;border-radius:10px;box-shadow:0 3px 14px #0005}
+        #heading{font-weight:bold;margin-bottom:8px}
+        #help{font-size:11px;margin:0 0 8px;color:#444}
+        .action{margin:0 6px 10px 0;padding:7px 10px;border:1px solid #aaa;border-radius:6px;background:#f3f4f6;color:#111;cursor:pointer}
+        .tm-color-row{display:grid;grid-template-columns:68px repeat(10,minmax(0,1fr));align-items:center;gap:4px;margin:9px 0}
+        .tm-color-name{font-size:12px}
+        .tm-color-swatch{appearance:none;width:100%;height:24px;min-width:0;padding:0;border:1px solid #777;border-radius:4px;cursor:pointer}
+        .tm-color-swatch.tm-selected,.custom-swatch.tm-selected{outline:3px solid #111;outline-offset:2px}
+        #customSection{border-top:1px solid #ccc;margin-top:14px;padding-top:12px}
+        #customTitle{font-weight:bold;margin-bottom:6px}
+        #wheelWrap{position:relative;width:220px;height:220px;margin:10px auto;touch-action:none}
+        #wheel{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,white 0%,transparent 100%),conic-gradient(red,yellow,lime,cyan,blue,magenta,red);filter:brightness(var(--wheel-brightness,95%));cursor:crosshair;touch-action:none}
+        #marker{position:absolute;width:14px;height:14px;border:3px solid white;border-radius:50%;box-shadow:0 0 0 1px #111;pointer-events:none;transform:translate(-50%,-50%)}
+        .fieldrow{display:flex;align-items:center;gap:8px;margin:8px 0}
+        #brightness{flex:1;min-width:80px}
+        #hex{width:105px;padding:7px;border:1px solid #999;border-radius:5px;text-transform:uppercase}
+        #preview{width:30px;height:30px;border:1px solid #777;border-radius:5px}
+        #customColors{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+        .custom-swatch{width:30px;height:30px;border:1px solid #555;border-radius:5px;cursor:pointer}
+      </style>
+      <div id="panel">
+        <button type="button" id="open" aria-label="Deschide paleta">🎨</button>
+        <div id="content">
+          <div id="heading">Culoarea imaginilor</div>
+          <div id="help">Alege o culoare, apoi folosește Aura sau colorizarea normală.</div>
+          <button type="button" class="action" id="toggle">Pornit</button>
+          <button type="button" class="action" id="mode">Mod: Aura</button>
+          <div id="palette"></div>
+          <div id="customSection">
+            <div id="customTitle">Paleta personalizată</div>
+            <div id="help">Atinge sau trage pe discul colorat. Culoarea se aplică imediat.</div>
+            <div id="wheelWrap">
+              <div id="wheel"></div>
+              <div id="marker"></div>
+            </div>
+            <div class="fieldrow">
+              <label for="brightness">Luminozitate</label>
+              <input id="brightness" type="range" min="20" max="100" value="95">
+            </div>
+            <div class="fieldrow">
+              <label for="hex">Cod HEX</label>
+              <input id="hex" type="text" placeholder="#FF69B4" maxlength="7">
+              <span id="preview"></span>
+            </div>
+            <button type="button" class="action" id="addColor">Adaugă nuanța</button>
+            <div id="customColors"></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const $ = selector => shadow.querySelector(selector);
+    const content = $('#content');
+    const open = $('#open');
+    const wheel = $('#wheel');
+    const marker = $('#marker');
+    const hexInput = $('#hex');
+    const preview = $('#preview');
+    const brightness = $('#brightness');
+    const customContainer = $('#customColors');
+
+    let panelOpen = false;
+    let hue = 330;
+    let saturation = 0.72;
+    let wheelPointerDown = false;
+
+    function hsvToHex(h, s, v) {
+      const c = v * s;
+      const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+      const m = v - c;
+      let rgb;
+      if (h < 60) rgb = [c, x, 0];
+      else if (h < 120) rgb = [x, c, 0];
+      else if (h < 180) rgb = [0, c, x];
+      else if (h < 240) rgb = [0, x, c];
+      else if (h < 300) rgb = [x, 0, c];
+      else rgb = [c, 0, x];
+      return '#' + rgb.map(n => Math.round((n + m) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+    }
+
+    function updateCustomColor(saveAsCustom = false) {
+      const color = hsvToHex(hue, saturation, Number(brightness.value) / 100);
+      hexInput.value = color;
+      preview.style.backgroundColor = color;
+      selectedColor = color;
+      isEnabled = true;
+      GM_setValue(STORAGE_KEY, color);
+      GM_setValue(ACTIVE_KEY, true);
+      processTree(document);
+      updateButtons();
+
+      if (saveAsCustom && !customColors.includes(color)) {
+        customColors.push(color);
+        GM_setValue(CUSTOM_KEY, customColors);
+        renderCustomColors();
+      }
+    }
+
+    function updateButtons() {
+      const toggle = $('#toggle');
+      const mode = $('#mode');
+      toggle.textContent = isEnabled ? 'Pornit' : 'Oprit';
+      toggle.setAttribute('aria-pressed', String(isEnabled));
+      mode.textContent = colorMode === 'aura' ? 'Mod: Aura' : 'Mod: Normal';
+      mode.setAttribute('aria-pressed', String(colorMode === 'aura'));
+
+      shadow.querySelectorAll('.tm-color-swatch,.custom-swatch').forEach(button => {
+        const selected = button.dataset.color === selectedColor;
+        button.classList.toggle('tm-selected', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+    }
+
+    function chooseColor(color) {
+      selectedColor = color.toUpperCase();
+      isEnabled = true;
+      GM_setValue(STORAGE_KEY, selectedColor);
+      GM_setValue(ACTIVE_KEY, true);
+      processTree(document);
+      updateButtons();
+    }
+
+    function addSwatch(container, color, title, custom = false) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.color = color;
+      button.title = title;
+      button.setAttribute('aria-label', title);
+      button.style.backgroundColor = color;
+      button.className = custom ? 'custom-swatch' : 'tm-color-swatch';
+      button.addEventListener('click', () => chooseColor(color));
+      container.appendChild(button);
+    }
+
+    for (const [name, shades] of Object.entries(PALETTE)) {
+      const row = document.createElement('div');
+      row.className = 'tm-color-row';
+      const label = document.createElement('span');
+      label.className = 'tm-color-name';
+      label.textContent = name;
+      row.appendChild(label);
+      shades.forEach((color, i) => addSwatch(row, color, `${name}, nuanța ${i + 1}: ${color}`));
+      $('#palette').appendChild(row);
+    }
+
+    function renderCustomColors() {
+      customContainer.replaceChildren();
+      customColors.forEach(color => addSwatch(customContainer, color, `Nuanță personalizată ${color}`, true));
+      updateButtons();
+    }
+
+    function setColorFromPointer(event) {
+      const rect = wheel.getBoundingClientRect();
+      const x = event.clientX - (rect.left + rect.width / 2);
+      const y = event.clientY - (rect.top + rect.height / 2);
+      const radius = rect.width / 2;
+      const distance = Math.sqrt(x * x + y * y);
+
+      if (distance > radius) return;
+
+      hue = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+      saturation = Math.min(1, distance / radius);
+
+      const markerRadius = Math.max(0, radius - 7) * saturation;
+      const angle = hue * Math.PI / 180;
+      marker.style.left = `${radius + Math.cos(angle) * markerRadius}px`;
+      marker.style.top = `${radius + Math.sin(angle) * markerRadius}px`;
+
+      updateCustomColor(false);
+    }
+
+    wheel.addEventListener('pointerdown', event => {
+      wheelPointerDown = true;
+      wheel.setPointerCapture(event.pointerId);
+      setColorFromPointer(event);
+      event.preventDefault();
+    });
+
+    wheel.addEventListener('pointermove', event => {
+      if (wheelPointerDown) setColorFromPointer(event);
+    });
+
+    function releaseWheel() {
+      wheelPointerDown = false;
+    }
+    wheel.addEventListener('pointerup', releaseWheel);
+    wheel.addEventListener('pointercancel', releaseWheel);
+
+    brightness.addEventListener('input', () => {
+      wheel.style.setProperty('--wheel-brightness', `${brightness.value}%`);
+      updateCustomColor(false);
+    });
+
+    hexInput.addEventListener('input', () => {
+      let value = hexInput.value.trim();
+      if (!value.startsWith('#')) value = `#${value}`;
+      if (!/^#[0-9a-fA-F]{6}$/.test(value)) return;
+
+      value = value.toUpperCase();
+      preview.style.backgroundColor = value;
+      selectedColor = value;
+      isEnabled = true;
+      GM_setValue(STORAGE_KEY, value);
+      GM_setValue(ACTIVE_KEY, true);
+      processTree(document);
+      updateButtons();
+    });
+
+    $('#addColor').addEventListener('click', () => {
+      let color = hexInput.value.trim();
+      if (!color.startsWith('#')) color = `#${color}`;
+
+      if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
+        hexInput.setCustomValidity('Introdu un cod HEX valid, de exemplu #FF69B4.');
+        hexInput.reportValidity();
+        hexInput.setCustomValidity('');
+        hexInput.focus();
+        return;
+      }
+
+      color = color.toUpperCase();
+      if (!customColors.includes(color)) customColors.push(color);
+      GM_setValue(CUSTOM_KEY, customColors);
+      renderCustomColors();
+      chooseColor(color);
+    });
+
+    $('#toggle').addEventListener('click', () => {
+      isEnabled = !isEnabled;
+      GM_setValue(ACTIVE_KEY, isEnabled);
+      processTree(document);
+      updateButtons();
+    });
+
+    $('#mode').addEventListener('click', () => {
+      colorMode = colorMode === 'aura' ? 'normal' : 'aura';
+      GM_setValue(MODE_KEY, colorMode);
+      processTree(document);
+      updateButtons();
+    });
+
+    function applySize() {
+      const size = SIZES[sizeIndex];
+      open.style.width = `${size}px`;
+      open.style.height = `${size}px`;
+      open.style.fontSize = `${Math.round(size * 0.5)}px`;
+    }
+
+    // Apăsare scurtă: deschide/închide panoul și schimbă mărimea.
+    // Tragere: mută butonul fără să deschidă/închidă panoul.
+    let drag = null;
+    let moved = false;
+    let ignoreClick = false;
+
+    open.addEventListener('pointerdown', event => {
+      if (event.button !== undefined && event.button !== 0) return;
+      const rect = host.getBoundingClientRect();
+      drag = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        left: rect.left,
+        top: rect.top
+      };
+      moved = false;
+      try { open.setPointerCapture(event.pointerId); } catch (_) {}
+      event.preventDefault();
+    });
+
+    open.addEventListener('pointermove', event => {
+      if (!drag || event.pointerId !== drag.id) return;
+
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+      if (!moved) return;
+
+      const left = Math.max(0, Math.min(window.innerWidth - host.offsetWidth, drag.left + dx));
+      const top = Math.max(0, Math.min(window.innerHeight - host.offsetHeight, drag.top + dy));
+      host.style.setProperty('left', `${left}px`, 'important');
+      host.style.setProperty('top', `${top}px`, 'important');
+      host.style.setProperty('right', 'auto', 'important');
+      host.style.setProperty('bottom', 'auto', 'important');
+    });
+
+    function finishDrag(event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      if (moved) {
+        ignoreClick = true;
+        const rect = host.getBoundingClientRect();
+        GM_setValue(POSITION_KEY, { left: rect.left, top: rect.top });
+      }
+      drag = null;
+    }
+
+    open.addEventListener('pointerup', finishDrag);
+    open.addEventListener('pointercancel', finishDrag);
+
+    open.addEventListener('click', event => {
+      if (ignoreClick) {
+        ignoreClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
+      sizeIndex = (sizeIndex + 1) % SIZES.length;
+      GM_setValue(SIZE_KEY, sizeIndex);
+      applySize();
+      panelOpen = !panelOpen;
+      content.style.display = panelOpen ? 'block' : 'none';
+    });
+
+    const saved = GM_getValue(POSITION_KEY, null);
+    if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+      host.style.setProperty('left', `${Math.max(0, saved.left)}px`, 'important');
+      host.style.setProperty('top', `${Math.max(0, saved.top)}px`, 'important');
+      host.style.setProperty('right', 'auto', 'important');
+      host.style.setProperty('bottom', 'auto', 'important');
+    }
+
+    applySize();
+    renderCustomColors();
+    updateButtons();
+  }
+})();

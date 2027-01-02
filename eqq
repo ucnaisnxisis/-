@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Web Audio Mixer — EQ, Presets & Effects
 // @namespace    local.web-audio-mixer
-// @version      1.4.0
+// @version      1.4.2
 // @description  Mixer audio cu EQ, preseturi, pitch și efecte
 // @match        *://*/*
 // @grant        GM_getValue
@@ -236,19 +236,16 @@
         pitch: 1,
         rate: 1
       },
-
       nightcore: {
         pitch: 1,
         rate: 1.25,
         preserve: false
       },
-
       nightmare: {
         pitch: 1,
         rate: .8,
         preserve: false
       },
-
       crazyNightcore: {
         pitch: 1.55,
         rate: 1.08,
@@ -257,7 +254,6 @@
         mids: 1,
         treble: 2
       },
-
       crazyNightmare: {
         pitch: .65,
         rate: .9,
@@ -266,7 +262,6 @@
         mids: -1,
         treble: -1
       },
-
       woman: {
         pitch: 1.22,
         rate: 1,
@@ -275,7 +270,6 @@
         mids: 1,
         treble: 1
       },
-
       girl: {
         pitch: 1.48,
         rate: 1.04,
@@ -284,7 +278,6 @@
         mids: 1,
         treble: 2
       },
-
       man: {
         pitch: .78,
         rate: .96,
@@ -293,7 +286,6 @@
         mids: 1,
         treble: -1
       },
-
       distortion: {
         pitch: 1,
         rate: 1,
@@ -316,7 +308,6 @@
 
     chain.ownRates.add(safeRate);
     setTimeout(() => chain.ownRates.delete(safeRate), 1000);
-    chain.lastSetRate = safeRate;
 
     try {
       media.playbackRate = safeRate;
@@ -348,6 +339,9 @@
     const chain = processed.get(media);
     if (!chain) return;
 
+    const profile = selectedProfile();
+    const targetRate = settings.speed * profile.rate;
+
     if (!settings.enabled) {
       chain.source.disconnect();
       chain.source.connect(chain.context.destination);
@@ -356,8 +350,7 @@
       setPitch(chain, 1);
       chain.cleanMix.gain.value = 1;
       chain.distortionMix.gain.value = 0;
-
-      setRate(media, chain, chain.siteRate);
+      setRate(media, chain, targetRate);
       return;
     }
 
@@ -366,8 +359,6 @@
       chain.source.connect(chain.bass);
       chain.route = "processed";
     }
-
-    const profile = selectedProfile();
 
     chain.bass.gain.value = clamp(
       settings.bass + (profile.bass || 0),
@@ -402,8 +393,7 @@
       media.webkitPreservesPitch = preserve;
     } catch {}
 
-    const rate = chain.siteRate * settings.speed * profile.rate;
-    setRate(media, chain, rate);
+    setRate(media, chain, targetRate);
   }
 
   async function connectMedia(media) {
@@ -468,7 +458,7 @@
           outputMix,
           shaper,
           worklet,
-          siteRate: clamp(Number(media.playbackRate) || 1, .25, 2.5),
+          siteRate: 1,
           ownRates: new Set(),
           route: "none"
         };
@@ -476,20 +466,22 @@
         processed.set(media, chain);
         contexts.add(context);
 
-        media.addEventListener("ratechange", () => {
-          const current = Number(media.playbackRate) || 1;
-          const own = [...chain.ownRates].some(
-            value => Math.abs(value - current) < .001
-          );
-
-          if (own) return;
-
-          const profile = selectedProfile();
-          const divisor = Math.max(.01, settings.speed * profile.rate);
-
-          chain.siteRate = clamp(current / divisor, .25, 2.5);
+        const forceScriptSettings = () => {
           applyMedia(media);
-        });
+          setTimeout(() => applyMedia(media), 0);
+          setTimeout(() => applyMedia(media), 150);
+          setTimeout(() => applyMedia(media), 500);
+        };
+
+        for (const eventName of [
+          "ratechange",
+          "loadedmetadata",
+          "durationchange",
+          "canplay",
+          "play"
+        ]) {
+          media.addEventListener(eventName, forceScriptSettings);
+        }
 
         applyMedia(media);
       } catch (e) {
@@ -811,6 +803,9 @@
   updateControls();
   scanMedia();
 
+  // YouTube folosește navigare internă; rescanează periodic playerul.
+  setInterval(scanMedia, 1000);
+
   const observer = new MutationObserver(queueScan);
   observer.observe(document.documentElement, {
     childList: true,
@@ -822,6 +817,7 @@
 
     connectMedia(event.target).then(() => {
       processed.get(event.target)?.context.resume().catch(() => {});
+      applyMedia(event.target);
     });
   }, true);
 

@@ -1,0 +1,835 @@
+// ==UserScript==
+// @name         Web Audio Mixer — EQ, Presets & Effects
+// @namespace    local.web-audio-mixer
+// @version      1.4.0
+// @description  Mixer audio cu EQ, preseturi, pitch și efecte
+// @match        *://*/*
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @run-at       document-idle
+// ==/UserScript==
+
+(() => {
+  "use strict";
+
+  const STORE_KEY = "wam-settings-v5";
+  const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+  const MAX_EQ = 40;
+  const MAX_VOLUME = 400;
+
+  const defaults = {
+    enabled: true,
+    volume: 50,
+    speed: 1,
+    bass: 0,
+    mids: 0,
+    treble: 0,
+    mode: "normal",
+    preset: "Gaming",
+    x: 12,
+    y: 62,
+    stickerX: 12,
+    stickerY: 12,
+    presets: {
+      Gaming: { bass: 2, mids: 1, treble: 2 },
+      Dubstep: { bass: 5, mids: -1, treble: 2 },
+      Trap: { bass: 4, mids: 0, treble: 1 },
+      Rap: { bass: 2, mids: 2, treble: 1 },
+      Pop: { bass: 1, mids: 1, treble: 2 },
+      Metal: { bass: 2, mids: 1, treble: 3 },
+      Anime: { bass: 1, mids: 2, treble: 2 },
+      Filme: { bass: 2, mids: 1, treble: 1 },
+      Discursuri: { bass: -1, mids: 3, treble: 1 },
+      EDM: { bass: 4, mids: 0, treble: 2 },
+      Jazz: { bass: 1, mids: 2, treble: 1 },
+      Reggae: { bass: 3, mids: 1, treble: 0 }
+    }
+  };
+
+  const modes = [
+    ["normal", "Normal"],
+    ["nightcore", "Nightcore"],
+    ["nightmare", "Nightmare"],
+    ["crazyNightcore", "Crazy Nightcore"],
+    ["crazyNightmare", "Crazy Nightmare"],
+    ["woman", "Voce feminină"],
+    ["girl", "Voce înaltă"],
+    ["man", "Voce gravă"],
+    ["distortion", "Distorsiune"]
+  ];
+
+  const validModes = modes.map(([id]) => id);
+
+  let settings;
+  try {
+    const saved = GM_getValue(STORE_KEY, {});
+    settings = {
+      ...defaults,
+      ...saved,
+      presets: { ...defaults.presets, ...(saved.presets || {}) }
+    };
+  } catch {
+    settings = structuredClone(defaults);
+  }
+
+  settings.volume = clamp(Number(settings.volume) || 50, 0, MAX_VOLUME);
+  settings.speed = clamp(Number(settings.speed) || 1, 0.25, 2.5);
+
+  for (const key of ["bass", "mids", "treble"]) {
+    settings[key] = clamp(Number(settings[key]) || 0, -MAX_EQ, MAX_EQ);
+  }
+
+  if (!validModes.includes(settings.mode)) {
+    settings.mode = "normal";
+  }
+
+  function save() {
+    try {
+      GM_setValue(STORE_KEY, settings);
+    } catch (e) {
+      console.warn("[Mixer] Salvarea setărilor a eșuat.", e);
+    }
+  }
+
+  function el(tag, attrs = {}, text = "") {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      node.setAttribute(k, v);
+    }
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  const pitchCode = `
+    class WamProcessor extends AudioWorkletProcessor {
+      constructor() {
+        super();
+        this.size = 8192;
+        this.buffers = [];
+        this.writeIndex = 0;
+        this.phase = 0;
+        this.grain = 2048;
+      }
+
+      process(inputs, outputs, parameters) {
+        const input = inputs[0];
+        const output = outputs[0];
+
+        if (!input || !input.length) {
+          for (const ch of output) ch.fill(0);
+          return true;
+        }
+
+        const channels = output.length;
+        const frames = output[0]?.length || 128;
+
+        while (this.buffers.length < channels) {
+          this.buffers.push(new Float32Array(this.size));
+        }
+
+        const ratio = Math.max(.5, Math.min(2, parameters.ratio[0] || 1));
+        const shift = ratio - 1;
+
+        for (let i = 0; i < frames; i++) {
+          for (let ch = 0; ch < channels; ch++) {
+            const src = input[ch] || input[0];
+            this.buffers[ch][this.writeIndex] = src ? (src[i] || 0) : 0;
+          }
+
+          for (let ch = 0; ch < channels; ch++) {
+            if (Math.abs(shift) < .001) {
+              const read = (this.writeIndex - 64 + this.size) % this.size;
+              output[ch][i] = this.buffers[ch][read];
+            } else {
+              const p1 = this.phase;
+              const p2 = (p1 + .5) % 1;
+              const range = this.grain * Math.abs(shift);
+
+              const d1 = 64 + range * (shift > 0 ? 1 - p1 : p1);
+              const d2 = 64 + range * (shift > 0 ? 1 - p2 : p2);
+
+              const r1 = (this.writeIndex - Math.floor(d1) + this.size) % this.size;
+              const r2 = (this.writeIndex - Math.floor(d2) + this.size) % this.size;
+
+              const w1 = .5 - .5 * Math.cos(2 * Math.PI * p1);
+              const w2 = .5 - .5 * Math.cos(2 * Math.PI * p2);
+
+              output[ch][i] =
+                (this.buffers[ch][r1] * w1 + this.buffers[ch][r2] * w2) /
+                (w1 + w2 || 1);
+            }
+          }
+
+          if (Math.abs(shift) >= .001) {
+            this.phase += 1 / this.grain;
+            if (this.phase >= 1) this.phase -= 1;
+          }
+
+          this.writeIndex = (this.writeIndex + 1) % this.size;
+        }
+
+        return true;
+      }
+
+      static get parameterDescriptors() {
+        return [{
+          name: "ratio",
+          defaultValue: 1,
+          minValue: .5,
+          maxValue: 2,
+          automationRate: "k-rate"
+        }];
+      }
+    }
+
+    registerProcessor("wam-processor", WamProcessor);
+  `;
+
+  const processed = new WeakMap();
+  const connecting = new WeakMap();
+  const contexts = new Set();
+  const mediaElements = new Set();
+  let scanTimer = 0;
+
+  async function createWorklet(context) {
+    if (!context.audioWorklet || typeof AudioWorkletNode === "undefined") {
+      return null;
+    }
+
+    try {
+      const url = URL.createObjectURL(
+        new Blob([pitchCode], { type: "application/javascript" })
+      );
+
+      try {
+        await context.audioWorklet.addModule(url);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+
+      return new AudioWorkletNode(context, "wam-processor", {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        parameterData: { ratio: 1 }
+      });
+    } catch (e) {
+      console.warn("[Mixer] AudioWorklet indisponibil.", e);
+      return null;
+    }
+  }
+
+  function setPitch(chain, ratio) {
+    const parameter = chain.worklet?.parameters.get("ratio");
+    if (parameter) {
+      parameter.setTargetAtTime(
+        clamp(ratio, .5, 2),
+        chain.context.currentTime,
+        .03
+      );
+    }
+  }
+
+  function selectedProfile() {
+    const profiles = {
+      normal: {
+        pitch: 1,
+        rate: 1
+      },
+
+      nightcore: {
+        pitch: 1,
+        rate: 1.25,
+        preserve: false
+      },
+
+      nightmare: {
+        pitch: 1,
+        rate: .8,
+        preserve: false
+      },
+
+      crazyNightcore: {
+        pitch: 1.55,
+        rate: 1.08,
+        preserve: false,
+        bass: 1,
+        mids: 1,
+        treble: 2
+      },
+
+      crazyNightmare: {
+        pitch: .65,
+        rate: .9,
+        preserve: false,
+        bass: 3,
+        mids: -1,
+        treble: -1
+      },
+
+      woman: {
+        pitch: 1.22,
+        rate: 1,
+        preserve: false,
+        bass: -1,
+        mids: 1,
+        treble: 1
+      },
+
+      girl: {
+        pitch: 1.48,
+        rate: 1.04,
+        preserve: false,
+        bass: -2,
+        mids: 1,
+        treble: 2
+      },
+
+      man: {
+        pitch: .78,
+        rate: .96,
+        preserve: false,
+        bass: 2,
+        mids: 1,
+        treble: -1
+      },
+
+      distortion: {
+        pitch: 1,
+        rate: 1,
+        preserve: false,
+        distortion: 18,
+        clean: 0,
+        dirty: 1
+      }
+    };
+
+    return profiles[settings.mode] || profiles.normal;
+  }
+
+  function setRate(media, chain, rate) {
+    const safeRate = clamp(rate, .25, 2.5);
+
+    if (Math.abs((Number(media.playbackRate) || 1) - safeRate) < .001) {
+      return;
+    }
+
+    chain.ownRates.add(safeRate);
+    setTimeout(() => chain.ownRates.delete(safeRate), 1000);
+    chain.lastSetRate = safeRate;
+
+    try {
+      media.playbackRate = safeRate;
+    } catch {}
+  }
+
+  function makeCurve(amount) {
+    const curve = new Float32Array(2048);
+    const drive = Math.max(0, Number(amount) || 0);
+
+    if (drive === 0) {
+      for (let i = 0; i < curve.length; i++) {
+        curve[i] = i * 2 / (curve.length - 1) - 1;
+      }
+      return curve;
+    }
+
+    const denominator = Math.tanh(drive);
+
+    for (let i = 0; i < curve.length; i++) {
+      const x = i * 2 / (curve.length - 1) - 1;
+      curve[i] = Math.tanh(drive * x) / denominator;
+    }
+
+    return curve;
+  }
+
+  function applyMedia(media) {
+    const chain = processed.get(media);
+    if (!chain) return;
+
+    if (!settings.enabled) {
+      chain.source.disconnect();
+      chain.source.connect(chain.context.destination);
+      chain.route = "direct";
+
+      setPitch(chain, 1);
+      chain.cleanMix.gain.value = 1;
+      chain.distortionMix.gain.value = 0;
+
+      setRate(media, chain, chain.siteRate);
+      return;
+    }
+
+    if (chain.route !== "processed") {
+      chain.source.disconnect();
+      chain.source.connect(chain.bass);
+      chain.route = "processed";
+    }
+
+    const profile = selectedProfile();
+
+    chain.bass.gain.value = clamp(
+      settings.bass + (profile.bass || 0),
+      -MAX_EQ,
+      MAX_EQ
+    );
+    chain.mids.gain.value = clamp(
+      settings.mids + (profile.mids || 0),
+      -MAX_EQ,
+      MAX_EQ
+    );
+    chain.treble.gain.value = clamp(
+      settings.treble + (profile.treble || 0),
+      -MAX_EQ,
+      MAX_EQ
+    );
+
+    chain.gain.gain.value = settings.volume / 100;
+
+    const pitch = chain.worklet ? profile.pitch : 1;
+
+    chain.shaper.curve = makeCurve(profile.distortion || 0);
+    chain.cleanMix.gain.value = profile.clean ?? 1;
+    chain.distortionMix.gain.value = profile.dirty ?? 0;
+
+    setPitch(chain, pitch);
+
+    try {
+      const preserve = profile.preserve ?? settings.mode === "normal";
+      media.preservesPitch = preserve;
+      media.mozPreservesPitch = preserve;
+      media.webkitPreservesPitch = preserve;
+    } catch {}
+
+    const rate = chain.siteRate * settings.speed * profile.rate;
+    setRate(media, chain, rate);
+  }
+
+  async function connectMedia(media) {
+    if (processed.has(media)) return;
+    if (connecting.has(media)) return connecting.get(media);
+
+    const job = (async () => {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+
+        const context = new AC();
+        const source = context.createMediaElementSource(media);
+
+        const bass = context.createBiquadFilter();
+        bass.type = "lowshelf";
+        bass.frequency.value = 180;
+
+        const mids = context.createBiquadFilter();
+        mids.type = "peaking";
+        mids.frequency.value = 1000;
+        mids.Q.value = .8;
+
+        const treble = context.createBiquadFilter();
+        treble.type = "highshelf";
+        treble.frequency.value = 4500;
+
+        const gain = context.createGain();
+        const cleanMix = context.createGain();
+        const distortionMix = context.createGain();
+        const outputMix = context.createGain();
+        const shaper = context.createWaveShaper();
+        shaper.oversample = "4x";
+
+        const worklet = await createWorklet(context);
+
+        bass.connect(mids);
+        mids.connect(treble);
+        treble.connect(gain);
+        gain.connect(cleanMix);
+        gain.connect(shaper);
+        shaper.connect(distortionMix);
+        cleanMix.connect(outputMix);
+        distortionMix.connect(outputMix);
+
+        if (worklet) {
+          outputMix.connect(worklet);
+          worklet.connect(context.destination);
+        } else {
+          outputMix.connect(context.destination);
+        }
+
+        const chain = {
+          context,
+          source,
+          bass,
+          mids,
+          treble,
+          gain,
+          cleanMix,
+          distortionMix,
+          outputMix,
+          shaper,
+          worklet,
+          siteRate: clamp(Number(media.playbackRate) || 1, .25, 2.5),
+          ownRates: new Set(),
+          route: "none"
+        };
+
+        processed.set(media, chain);
+        contexts.add(context);
+
+        media.addEventListener("ratechange", () => {
+          const current = Number(media.playbackRate) || 1;
+          const own = [...chain.ownRates].some(
+            value => Math.abs(value - current) < .001
+          );
+
+          if (own) return;
+
+          const profile = selectedProfile();
+          const divisor = Math.max(.01, settings.speed * profile.rate);
+
+          chain.siteRate = clamp(current / divisor, .25, 2.5);
+          applyMedia(media);
+        });
+
+        applyMedia(media);
+      } catch (e) {
+        console.debug("[Mixer] Element audio neprocesat.", e);
+      } finally {
+        connecting.delete(media);
+      }
+    })();
+
+    connecting.set(media, job);
+    return job;
+  }
+
+  function scanMedia() {
+    for (const media of document.querySelectorAll("audio, video")) {
+      if (!mediaElements.has(media)) {
+        mediaElements.add(media);
+        connectMedia(media);
+      } else {
+        applyMedia(media);
+      }
+    }
+  }
+
+  function queueScan() {
+    clearTimeout(scanTimer);
+    scanTimer = setTimeout(scanMedia, 250);
+  }
+
+  function setPreset(name) {
+    const preset = settings.presets[name];
+    if (!preset) return;
+
+    settings.preset = name;
+    settings.bass = clamp(Number(preset.bass) || 0, -MAX_EQ, MAX_EQ);
+    settings.mids = clamp(Number(preset.mids) || 0, -MAX_EQ, MAX_EQ);
+    settings.treble = clamp(Number(preset.treble) || 0, -MAX_EQ, MAX_EQ);
+
+    updateControls();
+    save();
+    scanMedia();
+  }
+
+  const host = document.createElement("div");
+  host.style.cssText =
+    "all:initial!important;position:fixed!important;inset:0!important;" +
+    "z-index:2147483647!important;pointer-events:none!important;";
+
+  (document.documentElement || document.body).appendChild(host);
+
+  const root = host.attachShadow({ mode: "open" });
+
+  const style = el("style");
+  style.textContent = `
+    *{box-sizing:border-box;font-family:system-ui,sans-serif}
+    #sticker{position:fixed;left:${settings.stickerX}px;top:${settings.stickerY}px;
+      width:46px;height:46px;border:1px solid #777;border-radius:50%;
+      color:white;background:#202024;font-size:21px;cursor:grab;
+      pointer-events:auto;touch-action:none}
+    #panel{display:none;position:fixed;left:${settings.x}px;top:${settings.y}px;
+      width:min(360px,calc(100vw - 16px));max-height:calc(100vh - 16px);
+      overflow:auto;resize:both;padding:10px;color:#f5f5f5;background:#19191c;
+      border:1px solid #777;border-radius:10px;pointer-events:auto;font-size:13px}
+    #head{position:sticky;top:-10px;display:flex;justify-content:space-between;
+      align-items:center;padding:10px;margin:-10px -10px 9px;background:#19191c;
+      cursor:move;touch-action:none}
+    #modeButtons{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+    button,select{padding:6px;color:white;background:#38383d;border:1px solid #666;
+      border-radius:5px}
+    button.active{background:#1769aa}
+    select{width:100%;margin:8px 0}
+    .row{display:grid;grid-template-columns:62px 1fr 55px;gap:7px;
+      align-items:center;margin:9px 0}
+    .row input{width:100%}
+    .row output{text-align:right}
+    #actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+    #note{margin-top:10px;color:#bbb;font-size:11px}
+  `;
+
+  const sticker = el("button", { id: "sticker", type: "button" }, "🔊");
+  sticker.title = "Apasă pentru meniu; trage pentru a muta";
+
+  const panel = el("section", { id: "panel" });
+  const head = el("div", { id: "head" });
+  const title = el("strong", {}, "Web Audio Mixer");
+  const toggle = el(
+    "button",
+    { type: "button" },
+    settings.enabled ? "On" : "Off"
+  );
+
+  head.append(title, toggle);
+
+  const modeButtons = el("div", { id: "modeButtons" });
+
+  for (const [mode, label] of modes) {
+    modeButtons.append(
+      el("button", {
+        type: "button",
+        "data-mode": mode
+      }, label)
+    );
+  }
+
+  const presetSelect = el("select");
+  const controls = el("div");
+
+  function slider(label, key, min, max, suffix, step = "1") {
+    const row = el("label", { class: "row" });
+    const caption = el("span", {}, label);
+
+    const input = el("input", {
+      type: "range",
+      min: String(min),
+      max: String(max),
+      step,
+      "data-key": key
+    });
+
+    const output = el("output");
+
+    input.addEventListener("input", () => {
+      settings[key] = Number(input.value);
+      output.value = `${input.value}${suffix}`;
+      save();
+      scanMedia();
+    });
+
+    row.append(caption, input, output);
+    return row;
+  }
+
+  controls.append(
+    slider("Volum", "volume", 0, MAX_VOLUME, "%"),
+    slider("Viteză", "speed", .25, 2.5, "×", ".05"),
+    slider("Bass", "bass", -MAX_EQ, MAX_EQ, " dB"),
+    slider("Medii", "mids", -MAX_EQ, MAX_EQ, " dB"),
+    slider("Înalte", "treble", -MAX_EQ, MAX_EQ, " dB")
+  );
+
+  const actions = el("div", { id: "actions" });
+  const addPreset = el("button", { type: "button" }, "Salvează preset");
+  const deletePreset = el("button", { type: "button" }, "Șterge preset");
+
+  actions.append(addPreset, deletePreset);
+
+  const note = el(
+    "div",
+    { id: "note" },
+    "Efectele vocale sunt aproximări prin pitch, viteză și EQ. Volumul și EQ-ul ridicate pot distorsiona sunetul."
+  );
+
+  panel.append(head, modeButtons, presetSelect, controls, actions, note);
+  root.append(style, panel, sticker);
+
+  function updateControls() {
+    for (const input of root.querySelectorAll("input[data-key]")) {
+      const key = input.dataset.key;
+      input.value = settings[key];
+
+      const suffix =
+        key === "volume" ? "%" :
+        key === "speed" ? "×" :
+        " dB";
+
+      input.parentElement.querySelector("output").value =
+        `${settings[key]}${suffix}`;
+    }
+
+    toggle.textContent = settings.enabled ? "On" : "Off";
+    presetSelect.replaceChildren();
+
+    for (const name of Object.keys(settings.presets)) {
+      presetSelect.append(el("option", { value: name }, name));
+    }
+
+    if (!settings.presets[settings.preset]) {
+      settings.preset = Object.keys(settings.presets)[0] || "Gaming";
+    }
+
+    presetSelect.value = settings.preset;
+
+    for (const button of modeButtons.querySelectorAll("[data-mode]")) {
+      button.classList.toggle(
+        "active",
+        button.dataset.mode === settings.mode
+      );
+    }
+  }
+
+  toggle.addEventListener("click", () => {
+    settings.enabled = !settings.enabled;
+    save();
+    updateControls();
+    scanMedia();
+  });
+
+  modeButtons.addEventListener("click", event => {
+    const button = event.target.closest("[data-mode]");
+    if (!button) return;
+
+    settings.mode = button.dataset.mode;
+    save();
+    updateControls();
+    scanMedia();
+  });
+
+  presetSelect.addEventListener("change", () => {
+    setPreset(presetSelect.value);
+  });
+
+  addPreset.addEventListener("click", () => {
+    const name = prompt("Numele noului preset:");
+    if (!name?.trim()) return;
+
+    settings.presets[name.trim()] = {
+      bass: settings.bass,
+      mids: settings.mids,
+      treble: settings.treble
+    };
+
+    settings.preset = name.trim();
+    save();
+    updateControls();
+  });
+
+  deletePreset.addEventListener("click", () => {
+    const names = Object.keys(settings.presets);
+
+    if (names.length <= 1) {
+      alert("Trebuie să rămână cel puțin un preset.");
+      return;
+    }
+
+    delete settings.presets[presetSelect.value];
+    settings.preset = Object.keys(settings.presets)[0];
+    setPreset(settings.preset);
+  });
+
+  sticker.addEventListener("click", () => {
+    panel.style.display =
+      panel.style.display === "block" ? "none" : "block";
+  });
+
+  let drag = null;
+
+  sticker.addEventListener("pointerdown", event => {
+    drag = {
+      x: event.clientX - sticker.offsetLeft,
+      y: event.clientY - sticker.offsetTop,
+      moved: false
+    };
+
+    sticker.setPointerCapture(event.pointerId);
+  });
+
+  sticker.addEventListener("pointermove", event => {
+    if (!drag) return;
+
+    if (Math.abs(event.movementX) + Math.abs(event.movementY) > 2) {
+      drag.moved = true;
+    }
+
+    sticker.style.left =
+      `${clamp(event.clientX - drag.x, 0, innerWidth - 46)}px`;
+    sticker.style.top =
+      `${clamp(event.clientY - drag.y, 0, innerHeight - 46)}px`;
+  });
+
+  sticker.addEventListener("pointerup", () => {
+    if (!drag) return;
+
+    settings.stickerX = sticker.offsetLeft;
+    settings.stickerY = sticker.offsetTop;
+    save();
+
+    if (drag.moved) {
+      sticker.addEventListener(
+        "click",
+        event => event.stopImmediatePropagation(),
+        { once: true }
+      );
+    }
+
+    drag = null;
+  });
+
+  let panelDrag = null;
+
+  head.addEventListener("pointerdown", event => {
+    if (event.target === toggle) return;
+
+    panelDrag = {
+      x: event.clientX - panel.offsetLeft,
+      y: event.clientY - panel.offsetTop
+    };
+
+    head.setPointerCapture(event.pointerId);
+  });
+
+  head.addEventListener("pointermove", event => {
+    if (!panelDrag) return;
+
+    panel.style.left =
+      `${clamp(event.clientX - panelDrag.x, 0, innerWidth - panel.offsetWidth)}px`;
+    panel.style.top =
+      `${clamp(event.clientY - panelDrag.y, 0, innerHeight - panel.offsetHeight)}px`;
+  });
+
+  head.addEventListener("pointerup", () => {
+    if (!panelDrag) return;
+
+    settings.x = panel.offsetLeft;
+    settings.y = panel.offsetTop;
+    save();
+    panelDrag = null;
+  });
+
+  updateControls();
+  scanMedia();
+
+  const observer = new MutationObserver(queueScan);
+  observer.observe(document.documentElement, {
+    childList: true,
+    subtree: true
+  });
+
+  document.addEventListener("play", event => {
+    if (!(event.target instanceof HTMLMediaElement)) return;
+
+    connectMedia(event.target).then(() => {
+      processed.get(event.target)?.context.resume().catch(() => {});
+    });
+  }, true);
+
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      contexts.forEach(context => context.resume().catch(() => {}));
+    },
+    { once: true, capture: true }
+  );
+})();

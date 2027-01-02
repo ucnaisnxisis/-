@@ -1,0 +1,137 @@
+// ==UserScript==
+// @name         Archive.org — Modul 7 desktop (fundaluri)
+// @namespace    local.archive.mode7
+// @version      3.0.0
+// @description  Colorează doar suprafețele deschise de pe Archive.org, pe desktop.
+// @match        *://archive.org/*
+// @match        *://www.archive.org/*
+// @run-at       document-start
+// @grant        none
+// ==/UserScript==
+
+(() => {
+    'use strict';
+
+    const BG = '#ff96d6';
+    const STYLE_ID = 'archive-mode-7-bg-only';
+    const roots = new WeakSet();
+
+    function isDesktop() {
+        if (navigator.userAgentData?.mobile === true) return false;
+
+        const platform =
+            navigator.userAgentData?.platform ||
+            navigator.platform ||
+            '';
+
+        return /Windows|Mac|Linux|FreeBSD|OpenBSD/i.test(platform) &&
+            !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    }
+
+    if (!isDesktop()) return;
+
+    function installStyle(root) {
+        let style = root.querySelector?.(`#${STYLE_ID}`);
+
+        if (!style) {
+            style = document.createElement('style');
+            style.id = STYLE_ID;
+
+            if (root instanceof Document) {
+                (root.head || root.documentElement)?.appendChild(style);
+            } else {
+                root.appendChild(style);
+            }
+        }
+
+        const css = `
+            html, body {
+                background-color: ${BG} !important;
+            }
+            img, video, canvas, iframe, svg, picture, object, embed {
+                background-color: transparent !important;
+            }
+        `;
+
+        if (style.textContent !== css) style.textContent = css;
+    }
+
+    function isMedia(el) {
+        return el.matches(
+            'img, video, canvas, iframe, svg, picture, object, embed'
+        ) || Boolean(el.closest(
+            'img, video, canvas, iframe, svg, picture, object, embed'
+        ));
+    }
+
+    function colorLightSurface(el) {
+        if (!(el instanceof Element) || isMedia(el) ||
+            el.id === STYLE_ID) return;
+
+        const value = getComputedStyle(el).backgroundColor;
+        const nums = value.match(/[\d.]+/g);
+
+        if (!nums || nums.length < 3) return;
+
+        const [r, g, b] = nums.slice(0, 3).map(Number);
+        const alpha = nums.length >= 4 ? Number(nums[3]) : 1;
+
+        // Schimbă doar fundalurile aproape albe, nu textul sau restul stilului.
+        const isLight = alpha > 0.1 &&
+            (0.2126 * r + 0.7152 * g + 0.0722 * b) > 220;
+
+        if (isLight) {
+            el.style.setProperty('background-color', BG, 'important');
+        }
+
+        if (el.shadowRoot) watchRoot(el.shadowRoot);
+    }
+
+    function scan(root) {
+        if (root instanceof Element) colorLightSurface(root);
+        root.querySelectorAll?.('*').forEach(colorLightSurface);
+    }
+
+    function watchRoot(root) {
+        if (!root || roots.has(root)) return;
+        roots.add(root);
+
+        installStyle(root);
+        scan(root);
+
+        new MutationObserver(records => {
+            for (const record of records) {
+                if (record.type === 'childList') {
+                    for (const node of record.addedNodes) {
+                        if (node.nodeType === Node.ELEMENT_NODE) scan(node);
+                    }
+                } else if (record.target instanceof Element) {
+                    colorLightSurface(record.target);
+                }
+            }
+        }).observe(root, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['class', 'style']
+        });
+    }
+
+    const originalAttachShadow = Element.prototype.attachShadow;
+
+    Element.prototype.attachShadow = function(init) {
+        const root = originalAttachShadow.call(this, init);
+        watchRoot(root);
+        return root;
+    };
+
+    function start() {
+        watchRoot(document);
+    }
+
+    if (document.documentElement) {
+        start();
+    } else {
+        document.addEventListener('DOMContentLoaded', start, { once: true });
+    }
+})();
